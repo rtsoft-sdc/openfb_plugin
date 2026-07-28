@@ -7,12 +7,20 @@ import type { TreeNode } from "../panels/leftPanel";
 import type { WebviewLogger } from "../logging";
 import { tr, setLanguage } from "../i18nService";
 import { resolveLanguage } from "../../shared/i18n";
+import type { MonitoringSnapshot } from "../../shared/models/monitoringModel";
 
 export interface ExtensionMessage {
   type: string;
-  payload?: SysModel | PluginSettings | { settings?: PluginSettings; lockedPath?: string } | { success?: boolean; filePath?: string; error?: string } | string;
+  payload?: SysModel
+  | PluginSettings
+  | { settings?: PluginSettings; lockedPath?: string }
+  | { success?: boolean; filePath?: string; error?: string }
+  | MonitoringSnapshot
+  | string;
   fbTypes?: [string, FBTypeModel][];
   fbTypesTree?: TreeNode[];
+  portId?: string;
+  error?: string;
 }
 
 interface LeftPanelDeps {
@@ -194,6 +202,9 @@ function handleSaveSysResult(event: MessageEvent<ExtensionMessage>, deps: Messag
   const result = event.data.payload as { success?: boolean; filePath?: string; error?: string } | undefined;
   if (result?.success) {
     deps.logger.info("File saved successfully:", result.filePath);
+    if (result.filePath) {
+      (window as Window & { __openfbTargetPath?: string }).__openfbTargetPath = result.filePath;
+    }
     deps.state.dispatch({ type: "RESET_DIRTY" });
   } else {
     const error = result?.error || tr("saveSys.unknownError");
@@ -248,6 +259,55 @@ export function createMessageHandler(deps: MessageHandlerDeps) {
       case "create-fb-type-result":
         handleCreateFbTypeResult(event, deps);
         return;
+      case "monitoring:watch-added":
+        deps.logger.info("Watch added:", event.data.portId);
+        return;
+      case "monitoring:watch-deleted": {
+        deps.logger.info("Watch deleted:", event.data.portId);
+
+        const portId = String(event.data.portId || "");
+        const lastDot = portId.lastIndexOf(".");
+        if (lastDot > 0) {
+          const nodeId = portId.slice(0, lastDot);
+          const portName = portId.slice(lastDot + 1);
+
+          const node = deps.state.nodes.find((n) => n.id === nodeId);
+          const port = node?.ports.find((p) => p.name === portName);
+
+          if (port) {
+            port.monitoringValue = undefined;
+            port.monitoringForced = undefined;
+            port.monitoringActive = false;
+            deps.state.requestRender();
+          }
+        }
+
+        return;
+      }
+      case "monitoring:error":
+        deps.logger.error("Monitoring error:", event.data.error);
+        return;
+      case "monitoring:values": {
+        const payload = event.data.payload as MonitoringSnapshot | undefined;
+        const values = payload?.values || [];
+
+        for (const value of values) {
+          const node = deps.state.nodes.find((n) =>
+            value.fb.endsWith(`.${n.id}`) || value.fb === n.id,
+          );
+          const port = node?.ports.find((p) => p.name === value.port);
+
+          if (port) {
+            port.monitoringValue = value.value;
+            port.monitoringForced = value.forced;
+            port.monitoringActive = true;
+          }
+        }
+
+        deps.state.requestRender();
+        // deps.updateSidepanel();
+        return;
+      }
       default:
         deps.logger.debug("Message type not recognized", event.data?.type);
         return;

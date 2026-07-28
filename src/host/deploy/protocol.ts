@@ -1,4 +1,6 @@
 import { createXmlParser } from "../parsing/xmlParserFactory";
+import type { MonitoringValue } from "../../shared/models/monitoringModel";
+import { asArray } from "../../shared/utils/arrayUtils";
 
 /**
  * Build binary packet for openFB/FORTE protocol.
@@ -35,9 +37,9 @@ export function buildPacket(resource: string, xml: string): Buffer {
  */
 export function parseResponse(data: Buffer): string {
   if (data.length < 3) return "Insufficient data";
-  if (data[0] !== 0x50 || data[1] !== 0x00) return "Invalid packet signature";
+  if (data[0] !== 0x50) return "Invalid packet signature";
 
-  const lenXml = data[2];
+  const lenXml = data.readUInt16BE(1);
   if (data.length < 3 + lenXml) return "Incomplete XML in response";
 
   return data.slice(3, 3 + lenXml).toString("utf-8");
@@ -138,4 +140,71 @@ export function extractResourceNamesFromQueryResponse(xml: string): string[] {
   }
 
   return Array.from(names);
+}
+
+export function buildAddWatchRequest(id: number, source: string): string {
+  return `<Request ID="${id}" Action="CREATE"><Watch Source="${source}" Destination="*" /></Request>`;
+}
+
+export function buildDeleteWatchRequest(id: number, source: string): string {
+  return `<Request ID="${id}" Action="DELETE"><Watch Source="${source}" Destination="*" /></Request>`;
+}
+
+export function buildReadWatchesRequest(id: number): string {
+  return `<Request ID="${id}" Action="READ"><Watches/></Request>`;
+}
+
+export function buildForceValueRequest(id: number, value: string, destination: string, force: boolean): string {
+  return `<Request ID="${id}" Action="WRITE"><Connection Source="${value}" Destination="${destination}" force="${force}" /></Request>`;
+}
+
+export function buildTriggerEventRequest(id: number, destination: string): string {
+  return `<Request ID="${id}" Action="WRITE"><Connection Source="$e" Destination="${destination}" /></Request>`;
+}
+
+export function parseWatchesResponse(xml: string): MonitoringValue[] {
+  const parser = createXmlParser({
+    isArray: (tagName: string) => ["Resource", "FB", "Port"].includes(tagName),
+  });
+
+  const doc = parser.parse(xml);
+
+  const resources = asArray(
+    doc?.Response?.Watches?.Resource ??
+    doc?.Response?.Resource ??
+    doc?.Watches?.Resource ??
+    doc?.Resource,
+  );
+
+  const result: MonitoringValue[] = [];
+
+  for (const resource of resources) {
+    const resourceName = resource?.name ?? resource?.Name ?? "";
+
+    for (const fb of asArray(resource?.FB)) {
+      const fbName = fb?.name ?? fb?.Name;
+      if (!fbName) continue;
+
+      for (const port of asArray(fb?.Port)) {
+        const portName = port?.name ?? port?.Name;
+        const data = port?.Data;
+        if (!portName || !data) continue;
+
+        result.push({
+          resource: resourceName,
+          fb: fbName,
+          port: portName,
+          value: String(data.value ?? data.Value ?? ""),
+          forced:
+            data.forced === true ||
+            data.forced === "true" ||
+            data.Forced === true ||
+            data.Forced === "true",
+          timestamp: Date.now(),
+        });
+      }
+    }
+  }
+
+  return result;
 }

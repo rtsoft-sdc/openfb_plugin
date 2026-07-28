@@ -4,7 +4,7 @@
 
 import { FBTypeModel, FBPort } from "../shared/models/fbtModel";
 import { FBKind } from "../shared/models/FBKind";
-import type { SysModel, SysBlock, SysSubApp } from "../shared/models/sysModel";
+import type { SysModel, SysBlock, SysSubApp, SysMapping, SysDiagramNode } from "../shared/models/sysModel";
 import { calculateNodeDimensions } from "./layout/nodeLayout";
 import { normalizeCoordinates } from "./utils/coordinateNormalization";
 import { COORDINATE_CONFIG, ZOOM_CONFIG } from "./constants";
@@ -66,6 +66,25 @@ export function buildPortsFromSubApp(
   }));
 }
 
+export function resolveBlockMapping(
+  blockId: string,
+  mappings: SysMapping[] | undefined,
+  applicationName?: string,
+): SysMapping | undefined {
+  if (!blockId || !mappings?.length) {
+    return undefined;
+  }
+
+  const normalizedBlockId = blockId.startsWith(`${applicationName}.`) ? blockId : `${applicationName ?? ""}${applicationName ? "." : ""}${blockId}`;
+  const directMatch = mappings.find((mapping) => mapping.fbInstance === blockId || mapping.fbInstance === normalizedBlockId);
+  if (directMatch) {
+    return directMatch;
+  }
+
+  const shortName = blockId.split(".").pop();
+  return mappings.find((mapping) => mapping.fbInstance === shortName || mapping.fbInstance?.endsWith(`.${shortName}`));
+}
+
 export interface ConvertedGraph {
   nodes: EditorNode[];
   connections: EditorConnection[];
@@ -83,10 +102,73 @@ export function convertDiagramToEditorGraph(
   logger: { info: (message: string, ...args: unknown[]) => void; debug: (message: string, ...args: unknown[]) => void },
 ): ConvertedGraph {
   // First pass: create nodes and cache dimensions by type
-  const diagramBlocks: (SysBlock | SysSubApp)[] = [
+  const diagramBlocks: (SysBlock | SysSubApp | SysDiagramNode)[] = [
     ...(diagram.subAppNetwork.blocks || []),
     ...(diagram.subAppNetwork.subApps || []),
   ];
+
+  // Build set of mapped resource targets (Device.Resource) to avoid duplication
+  const mappedResourceTargets = new Set<string>();
+  const mappedBlockIds = new Set<string>(); // Track which blocks are mapped
+
+  for (const mapping of diagram.mappings || []) {
+    // mapping.target is "Device.Resource" (e.g., "FORTE_PC.EMB_RES")
+    if (mapping.target) {
+      mappedResourceTargets.add(mapping.target);
+    }
+    // Also track the block ID that is mapped
+    if (mapping.fbInstance) {
+      mappedBlockIds.add(mapping.fbInstance);
+    }
+  }
+
+  // Add resource-level blocks only if they're NOT already shown via application-level mapping
+  for (const device of diagram.devices || []) {
+    for (const resource of device.resources || []) {
+      const deviceResourceKey = `${device.name}.${resource.name}`;
+      
+      for (const block of resource.blocks || []) {
+        const isStartBlock = block.id.toUpperCase().endsWith(".START") || 
+                            block.id.toUpperCase() === "START" || 
+                            block.typeShort?.toUpperCase() === "E_RESTART";
+        
+        // Skip START blocks - they are virtual
+        if (isStartBlock) continue;
+        
+        // Check if this block is already shown via mapping
+        // A block is mapped if its qualified name (App.BlockId) is in mappings
+        const qualifiedId = `${diagram.applicationName}.${block.id}`;
+        const isMappedToApp = mappedBlockIds.has(qualifiedId) || 
+                            mappedBlockIds.has(block.id) ||
+                            mappedResourceTargets.has(deviceResourceKey);
+        
+        if (!isMappedToApp) {
+          diagramBlocks.push({
+            ...block,
+            source: "resource",
+            resourceName: resource.name,
+          } as SysDiagramNode);
+        }
+      }
+    }
+  }
+
+  // Always add START as built-in system node
+  const existingStartNode = diagramBlocks.find((b) => 
+    b.id.toUpperCase().endsWith(".START") || 
+    b.id.toUpperCase() === "START"
+  );
+  if (!existingStartNode) {
+    const startNode = {
+      id: "START",
+      typeShort: "E_RESTART",
+      typeLong: "E_RESTART",
+      x: 0,
+      y: 0,
+      fbKind: FBKind.BASIC,
+    } as SysDiagramNode;
+    diagramBlocks.unshift(startNode);
+  }
 
   const rawNodes = diagramBlocks.map((b) => {
     const subAppParams = "subAppInterfaceParams" in b ? b.subAppInterfaceParams : undefined;
@@ -99,10 +181,66 @@ export function convertDiagramToEditorGraph(
         }
       }
     }
-    const fbType = fbTypes.get(b.typeShort);
-    const ports = subAppParams
+    const typeName = ("typeLong" in b ? b.typeLong : undefined) || b.typeShort || "";
+    
+    const shortTypeName = typeName.split("::").pop() || typeName;
+    
+    // Ищем тип по полному имени, затем по короткому, затем по typeShort
+    const fbType = 
+      fbTypes.get(typeName) || 
+      fbTypes.get(shortTypeName) || 
+      fbTypes.get(b.typeShort || "");
+
+    if (!fbType) {
+      logger?.debug(`FB Type not found for block "${b.id}". Searched: "${typeName}" / "${shortTypeName}"`);
+    }
+    const isStartBlock = b.id.toUpperCase().endsWith(".START") || b.id.toUpperCase() === "START" || b.typeShort?.toUpperCase() === "E_RESTART";
+    
+    // For START block, create standard E_RESTART ports: COLD, WARM, STOP (output events)
+    let ports = subAppParams
       ? buildPortsFromSubApp(b.id, subAppParams, paramMap)
-      : (fbType ? buildPorts(b.id, fbType, paramMap) : []);
+      : fbType ? buildPorts(b.id, fbType, paramMap) : [];
+    
+    if (isStartBlock && ports.length === 0) {
+      ports = [
+        {
+          name: "COLD",
+          kind: "event" as const,
+          direction: "output" as const,
+          type: "Event",
+          value: undefined,
+          isDefaultValue: false,
+          id: `${b.id}.COLD`,
+          nodeId: b.id,
+          x: 0,
+          y: 0,
+        },
+        {
+          name: "WARM",
+          kind: "event" as const,
+          direction: "output" as const,
+          type: "Event",
+          value: undefined,
+          isDefaultValue: false,
+          id: `${b.id}.WARM`,
+          nodeId: b.id,
+          x: 0,
+          y: 0,
+        },
+        {
+          name: "STOP",
+          kind: "event" as const,
+          direction: "output" as const,
+          type: "Event",
+          value: undefined,
+          isDefaultValue: false,
+          id: `${b.id}.STOP`,
+          nodeId: b.id,
+          x: 0,
+          y: 0,
+        },
+      ];
+    }
     const inferredKind: FBKind | undefined = subAppParams ? FBKind.SUBAPP : ("fbKind" in b ? b.fbKind : undefined);
 
     // Use cached dimensions or calculate and cache them
@@ -115,7 +253,7 @@ export function convertDiagramToEditorGraph(
 
     // Find device color if this block is mapped to a device
     let deviceColor: string | undefined;
-    const blockMapping = diagram.mappings?.find((m) => m.fbInstance === b.id);
+    const blockMapping = resolveBlockMapping(b.id, diagram.mappings, diagram.applicationName);
     if (blockMapping && diagram.devices) {
       const device = diagram.devices.find((d) => d.name === blockMapping.device);
       if (device?.color) {
@@ -172,7 +310,13 @@ export function convertDiagramToEditorGraph(
   );
   logger.info(`Auto-fit zoom: ${initialZoom.toFixed(3)} (diagram: ${boundsWidth.toFixed(0)}×${boundsHeight.toFixed(0)})`);
 
-  const mappedConnections = (diagram.subAppNetwork.connections || []).map((c) => {
+  const mappedConnections = (diagram.subAppNetwork.connections || [])
+    .filter(c => {
+      // Exclude START connections - they should only come from resource.connections
+      const fromBlock = c.fromBlock || "";
+      return fromBlock !== "START" && !fromBlock.toUpperCase().endsWith(".START");
+    })
+    .map(c => {
     const editorConn = {
       id: `${c.fromBlock}.${c.fromPort}->${c.toBlock}.${c.toPort}`,
       fromPortId: `${c.fromBlock}.${c.fromPort}`,
@@ -183,9 +327,39 @@ export function convertDiagramToEditorGraph(
     return editorConn;
   });
 
+  // Collect resource-level connections (START connections)
+  const resourceConnections: EditorConnection[] = [];
+  for (const device of diagram.devices || []) {
+    for (const resource of device.resources || []) {
+      if (resource.connections) {
+        for (const c of resource.connections) {
+          // Only add connections from START (virtual source)
+          if (c.fromBlock === "START" || c.fromBlock.toUpperCase().endsWith(".START")) {
+            let cleanToBlock = c.toBlock || "";
+            if (cleanToBlock.startsWith(diagram.applicationName + ".")) {
+              cleanToBlock = cleanToBlock.substring(diagram.applicationName.length + 1);
+            }
+            
+            const cleanToPortId = `${cleanToBlock}.${c.toPort}`;
+
+            resourceConnections.push({
+              id: `${c.fromBlock}.${c.fromPort}->${cleanToBlock}.${c.toPort}`,
+              fromPortId: `${c.fromBlock}.${c.fromPort}`,
+              toPortId: cleanToPortId, // Используем очищенный ID
+              type: c.type,
+            });
+          }
+        }
+      }
+    }
+  }
+
+// Combine all connections
+const allConnections = [...mappedConnections, ...resourceConnections];
+
   return {
     nodes: rawNodes,
-    connections: mappedConnections,
+    connections: allConnections,
     normParams,
     initialZoom,
   };
