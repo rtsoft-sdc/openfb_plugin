@@ -58,10 +58,6 @@ export function patchSysFile(originalPath: string, opts: PatchOptions): string {
     throw new Error("patchSysFile: no <Application> in original XML");
   }
 
-  console.log("patchSysFile originalPath:", originalPath);
-  console.log("patchSysFile app:", JSON.stringify(app, null, 2));
-  console.log("patchSysFile app keys:", Object.keys(app || {}));
-
   const network =
   app.SubAppNetwork && typeof app.SubAppNetwork === "object"
     ? app.SubAppNetwork
@@ -250,34 +246,28 @@ function formatEndpoint(block: string, port: string): string {
   return `${block}.${port}`;
 }
 
-
 function patchConnections(network: any, model: SysModel): void {
-  console.log("[patchConnections] START, network type:", typeof network);
-  console.log("[patchConnections] network keys:", Object.keys(network));
-  
-  // network - это уже SubAppNetwork объект, работаем с ним напрямую
   let xmlConnections = asArray(network.EventConnections?.Connection || []);
-  console.log("[patchConnections] Before filter, xmlConnections:", xmlConnections);
-  
-  // Фильтруем START связи - они должны быть только в Resource
+
+  // START-связи должны находиться только в Resource.
   xmlConnections = xmlConnections.filter((c: any) => {
     const source = c.Source || "";
     return !source.startsWith("START.") && !source.includes(".START.");
   });
-  console.log("[patchConnections] After filter, xmlConnections:", xmlConnections);
-  
-  // Добавляем только не-START связи из модели
+
+  // Добавляем только не-START EventConnections из модели.
   const modelConnections = (model.subAppNetwork.connections || [])
     .filter(c => {
       const fromBlock = c.fromBlock || "";
-      return fromBlock !== "START" && !fromBlock.toUpperCase().endsWith(".START");
+      return c.type === "event" &&
+        fromBlock !== "START" &&
+        !fromBlock.toUpperCase().endsWith(".START");
     })
     .map(c => ({
-      Source: `${c.fromBlock}.${c.fromPort}`,
-      Destination: `${c.toBlock}.${c.toPort}`,
+      Source: formatEndpoint(c.fromBlock, c.fromPort),
+      Destination: formatEndpoint(c.toBlock, c.toPort),
     }));
-  console.log("[patchConnections] modelConnections to add:", modelConnections);
-  
+
   // Дедупликация
   const existingKeys = new Set(xmlConnections.map((c: any) => `${c.Source}->${c.Destination}`));
   for (const conn of modelConnections) {
@@ -287,10 +277,8 @@ function patchConnections(network: any, model: SysModel): void {
       existingKeys.add(key);
     }
   }
-  
-  console.log("[patchConnections] Final xmlConnections:", xmlConnections);
-  
-  // Обновляем network напрямую
+
+  // Обновляем EventConnections напрямую
   if (xmlConnections.length > 0) {
     if (!network.EventConnections) {
       network.EventConnections = {};
@@ -299,8 +287,49 @@ function patchConnections(network: any, model: SysModel): void {
   } else {
     delete network.EventConnections;
   }
-  
-  console.log("[patchConnections] END, network.EventConnections:", JSON.stringify(network.EventConnections));
+
+  let xmlDataConnections = asArray(network.DataConnections?.Connection || []);
+  const modelDataConnections = (model.subAppNetwork.connections || [])
+    .filter(c => {
+      const fromBlock = c.fromBlock || "";
+      return c.type === "data" &&
+        fromBlock !== "START" &&
+        !fromBlock.toUpperCase().endsWith(".START");
+    })
+    .map(c => ({
+      Source: formatEndpoint(c.fromBlock, c.fromPort),
+      Destination: formatEndpoint(c.toBlock, c.toPort),
+    }));
+
+  // Для DataConnections применяем те же правила сохранения.
+  const modelDataKeys = new Set(modelDataConnections.map(c => `${c.Source}->${c.Destination}`));
+  const seenDataKeys = new Set<string>();
+  xmlDataConnections = xmlDataConnections.filter((c: any) => {
+    const key = `${c.Source}->${c.Destination}`;
+    if (!modelDataKeys.has(key) || seenDataKeys.has(key)) return false;
+    seenDataKeys.add(key);
+    return true;
+  });
+
+  const existingDataKeys = new Set(
+    xmlDataConnections.map((c: any) => `${c.Source}->${c.Destination}`),
+  );
+  for (const connection of modelDataConnections) {
+    const key = `${connection.Source}->${connection.Destination}`;
+    if (!existingDataKeys.has(key)) {
+      xmlDataConnections.push(connection);
+      existingDataKeys.add(key);
+    }
+  }
+
+  if (xmlDataConnections.length > 0) {
+    if (!network.DataConnections) {
+      network.DataConnections = {};
+    }
+    network.DataConnections.Connection = xmlDataConnections;
+  } else {
+    delete network.DataConnections;
+  }
 }
 
 function patchResourceConnections(system: any, model: SysModel): void {
