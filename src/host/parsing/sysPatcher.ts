@@ -14,6 +14,11 @@ import { XMLBuilder } from "fast-xml-parser";
 import { createXmlParser } from "./xmlParserFactory";
 import { SysModel, SUBAPP_INTERFACE_BLOCK } from "../../shared/models/sysModel";
 import { asArray } from "../../shared/utils/arrayUtils";
+import {
+  isStartConnection,
+  qualifyApplicationBlock,
+  resolveMappedResource,
+} from "../../shared/resourceMapping";
 
 export interface NormParams {
   minX: number;
@@ -246,6 +251,38 @@ function formatEndpoint(block: string, port: string): string {
   return `${block}.${port}`;
 }
 
+function updateConnectionContainer(
+  network: any,
+  containerName: "EventConnections" | "DataConnections",
+  connections: any[],
+): void {
+  if (connections.length > 0) {
+    if (
+      !network[containerName] ||
+      typeof network[containerName] !== "object"
+    ) {
+      network[containerName] = {};
+    }
+    network[containerName].Connection = connections;
+    return;
+  }
+
+  const container = network[containerName];
+  if (!container) return;
+  if (typeof container !== "object") {
+    delete network[containerName];
+    return;
+  }
+
+  delete container.Connection;
+  const hasMetadata = Object.values(container).some(
+    value => value !== undefined && value !== null,
+  );
+  if (!hasMetadata) {
+    delete network[containerName];
+  }
+}
+
 function patchConnections(network: any, model: SysModel): void {
   let xmlConnections = asArray(network.EventConnections?.Connection || []);
 
@@ -268,6 +305,16 @@ function patchConnections(network: any, model: SysModel): void {
       Destination: formatEndpoint(c.toBlock, c.toPort),
     }));
 
+  // Удаляем отсутствующие в модели связи и дубликаты.
+  const modelEventKeys = new Set(modelConnections.map(c => `${c.Source}->${c.Destination}`));
+  const seenEventKeys = new Set<string>();
+  xmlConnections = xmlConnections.filter((connection: any) => {
+    const key = `${connection.Source}->${connection.Destination}`;
+    if (!modelEventKeys.has(key) || seenEventKeys.has(key)) return false;
+    seenEventKeys.add(key);
+    return true;
+  });
+
   // Дедупликация
   const existingKeys = new Set(xmlConnections.map((c: any) => `${c.Source}->${c.Destination}`));
   for (const conn of modelConnections) {
@@ -278,15 +325,7 @@ function patchConnections(network: any, model: SysModel): void {
     }
   }
 
-  // Обновляем EventConnections напрямую
-  if (xmlConnections.length > 0) {
-    if (!network.EventConnections) {
-      network.EventConnections = {};
-    }
-    network.EventConnections.Connection = xmlConnections;
-  } else {
-    delete network.EventConnections;
-  }
+  updateConnectionContainer(network, "EventConnections", xmlConnections);
 
   let xmlDataConnections = asArray(network.DataConnections?.Connection || []);
   const modelDataConnections = (model.subAppNetwork.connections || [])
@@ -322,43 +361,124 @@ function patchConnections(network: any, model: SysModel): void {
     }
   }
 
-  if (xmlDataConnections.length > 0) {
-    if (!network.DataConnections) {
-      network.DataConnections = {};
-    }
-    network.DataConnections.Connection = xmlDataConnections;
-  } else {
-    delete network.DataConnections;
-  }
+  updateConnectionContainer(network, "DataConnections", xmlDataConnections);
 }
 
 function patchResourceConnections(system: any, model: SysModel): void {
-  const startConnections = (model.subAppNetwork.connections || []).filter(
-    c => c.fromBlock === "START" || c.fromBlock.toUpperCase().endsWith(".START")
-  );
-  
-  if (startConnections.length === 0) return;
-  
-  const devices = asArray(system.Device);
-  if (devices.length === 0) return;
-  
-  const device = devices[0];
-  const resources = asArray(device.Resource);
-  if (resources.length === 0) return;
-  
-  const resource = resources[0];
-  
-  if (!resource.FBNetwork) resource.FBNetwork = {};
-  
-  // Добавляем префикс приложения к destination
-  const appName = model.applicationName;
-  const xmlConnections = startConnections.map(c => ({
-    Source: `${c.fromBlock}.${c.fromPort}`,
-    Destination: c.toBlock.includes(".") ? c.toBlock : `${appName}.${c.toBlock}.${c.toPort}`,
-  }));
-  
-  if (!resource.FBNetwork.EventConnections) {
-    resource.FBNetwork.EventConnections = {};
+  const startConnectionsByResource = new Map<string, Array<{
+    Source: string;
+    Destination: string;
+  }>>();
+
+  // Для удаления последней START-связи учитываем каждый Resource.
+  for (const device of model.devices || []) {
+    for (const resource of device.resources || []) {
+      startConnectionsByResource.set(`${device.name}.${resource.name}`, []);
+    }
   }
-  resource.FBNetwork.EventConnections.Connection = xmlConnections;
+
+  // Учитываем новое и старое место хранения START.
+  const allModelConnections = [
+    ...(model.subAppNetwork.connections || []),
+    ...(model.devices || []).flatMap(device =>
+      (device.resources || []).flatMap(resource => resource.connections || []),
+    ),
+  ];
+
+  // Mapping целевого FB определяет Resource для сохранения.
+  for (const connection of allModelConnections) {
+    if (!isStartConnection(connection)) continue;
+    if (!connection.fromPort || !connection.toPort) {
+      throw new Error("START connection has an empty source or destination port");
+    }
+
+    const mapped = resolveMappedResource(model, connection.toBlock);
+    const resourceKey = `${mapped.device.name}.${mapped.resource.name}`;
+    const xmlConnection = {
+      Source: `START.${connection.fromPort}`,
+      Destination: `${qualifyApplicationBlock(
+        model.applicationName,
+        connection.toBlock,
+      )}.${connection.toPort}`,
+    };
+    const resourceConnections = startConnectionsByResource.get(resourceKey);
+    if (!resourceConnections) {
+      throw new Error(`Cannot save START connection to missing Resource "${resourceKey}"`);
+    }
+
+    const connectionKey = `${xmlConnection.Source}->${xmlConnection.Destination}`;
+    if (!resourceConnections.some(item =>
+      `${item.Source}->${item.Destination}` === connectionKey
+    )) {
+      resourceConnections.push(xmlConnection);
+    }
+  }
+
+  const xmlDevices = asArray(system.Device);
+  for (const modelDevice of model.devices || []) {
+    const xmlDevice = xmlDevices.find((item: any) => item?.Name === modelDevice.name);
+    if (!xmlDevice) {
+      throw new Error(`Cannot save START connections: Device "${modelDevice.name}" not found in XML`);
+    }
+
+    const xmlResources = asArray(xmlDevice.Resource);
+    for (const modelResource of modelDevice.resources || []) {
+      const resourceKey = `${modelDevice.name}.${modelResource.name}`;
+      const xmlResource = xmlResources.find((item: any) => item?.Name === modelResource.name);
+      if (!xmlResource) {
+        throw new Error(`Cannot save START connections: Resource "${resourceKey}" not found in XML`);
+      }
+
+      const eventConnections = xmlResource.FBNetwork?.EventConnections;
+      const existingConnections = asArray(eventConnections?.Connection || []);
+      const startConnections = startConnectionsByResource.get(resourceKey) || [];
+      const startConnectionsByKey = new Map(
+        startConnections.map(connection => [
+          `${connection.Source}->${connection.Destination}`,
+          connection,
+        ]),
+      );
+      const addedStartKeys = new Set<string>();
+      const xmlConnections: any[] = [];
+
+      // Сохраняем порядок и дополнительные XML-атрибуты существующих связей.
+      for (const connection of existingConnections) {
+        const source = String(connection?.Source || "");
+        const sourceUpper = source.toUpperCase();
+        const isStart =
+          sourceUpper.startsWith("START.") ||
+          sourceUpper.includes(".START.");
+        if (!isStart) {
+          xmlConnections.push(connection);
+          continue;
+        }
+
+        const sourcePort = source.split(".").pop();
+        const key = `START.${sourcePort}->${connection.Destination}`;
+        if (startConnectionsByKey.has(key) && !addedStartKeys.has(key)) {
+          xmlConnections.push(connection);
+          addedStartKeys.add(key);
+        }
+      }
+
+      for (const [key, connection] of startConnectionsByKey) {
+        if (!addedStartKeys.has(key)) {
+          xmlConnections.push(connection);
+        }
+      }
+
+      if (xmlConnections.length > 0) {
+        if (!xmlResource.FBNetwork) xmlResource.FBNetwork = {};
+        if (!xmlResource.FBNetwork.EventConnections) {
+          xmlResource.FBNetwork.EventConnections = {};
+        }
+        xmlResource.FBNetwork.EventConnections.Connection = xmlConnections;
+      } else if (eventConnections) {
+        delete eventConnections.Connection;
+        if (Object.keys(eventConnections).length === 0) {
+          delete xmlResource.FBNetwork.EventConnections;
+        }
+      }
+    }
+  }
 }

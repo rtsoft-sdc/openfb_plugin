@@ -24,7 +24,7 @@ export function parseMappings(
     // Parse "To" - format: "Device.Resource.BlockName"
     const toParts = toFullPath.split(".");
     const device = toParts[0];
-    const resource = toParts[1] || "EMB_RES"; // Default resource name
+    const resource = toParts[1] || "";
     
     mappings.push({
       fbInstance,
