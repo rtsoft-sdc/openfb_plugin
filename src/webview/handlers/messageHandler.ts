@@ -278,7 +278,7 @@ export function createMessageHandler(deps: MessageHandlerDeps) {
             port.monitoringValue = undefined;
             port.monitoringForced = undefined;
             port.monitoringActive = false;
-            deps.state.requestRender();
+            deps.state.requestCanvasRender();
           }
         }
 
@@ -304,8 +304,7 @@ export function createMessageHandler(deps: MessageHandlerDeps) {
           }
         }
 
-        deps.state.requestRender();
-        // deps.updateSidepanel();
+        deps.state.requestCanvasRender();
         return;
       }
       default:

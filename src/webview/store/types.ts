@@ -8,6 +8,8 @@ import { FBTypeModel } from "../../shared/models/fbtModel";
 import type { SysModel } from "../../shared/models/sysModel";
 import { EditorAction } from "./actions";
 
+export type RenderScope = "canvas" | "full";
+
 /**
  * Editor store interface
  * Public API for accessing and modifying editor state
@@ -20,12 +22,12 @@ export interface EditorStore {
   getState(): EditorStoreState;
 
   /**
-   * Subscribe to state changes
-    * The listener runs after each successful dispatch() state update
+   * Subscribe to state changes and explicit render requests
+   * The listener receives the scope of the requested render
    * @param listener Callback function that receives updated state
-    * @returns stopListening function - call it to remove this listener
+   * @returns stopListening function - call it to remove this listener
    */
-  subscribe(listener: (state: EditorStoreState) => void): () => void;
+  subscribe(listener: (state: EditorStoreState, renderScope: RenderScope) => void): () => void;
 
   /**
    * Dispatch an action to modify state
@@ -34,6 +36,16 @@ export interface EditorStore {
    * @param action Action to dispatch
    */
   dispatch(action: EditorAction): void;
+
+  /**
+   * Request a canvas-only render without rebuilding surrounding UI.
+   */
+  requestCanvasRender(): void;
+
+  /**
+   * Request a full render of the canvas and surrounding UI.
+   */
+  requestFullRender(): void;
 }
 
 /**

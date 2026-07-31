@@ -172,7 +172,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
     port.monitoringValue = undefined;
     port.monitoringForced = undefined;
     port.monitoringActive = false;
-    state.requestRender();
+    state.requestCanvasRender();
   }
 
   function attachMonitoringHandlers(container: HTMLElement): void {

@@ -84,9 +84,12 @@ updateSidepanel = rightPanel.updateSidepanel;
 settingsDialog.setUpdateSidepanel(updateSidepanel);
 
 // UI reacts to store updates via subscription
-state.subscribe((newState) => {
-  // Re-render canvas on every state change (single source of render triggers)
+state.subscribe((newState, renderScope) => {
   renderer.render(state);
+
+  if (renderScope === "canvas") {
+    return;
+  }
 
   // Hybrid auto-switch: switch to block info tab only if currently on devices tab
   if (newState.ui.selection.nodeId && rightPanel.getDiagramTab() === "devices") {

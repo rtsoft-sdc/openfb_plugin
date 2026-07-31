@@ -5,7 +5,7 @@ import { getWebviewLogger } from "./logging";
 import { calculateNodeDimensions } from "./layout/nodeLayout";
 import { editorReducer, createInitialState } from "./store/reducer";
 import type { EditorAction } from "./store/actions";
-import type { EditorStore, EditorStoreState } from "./store/types";
+import type { EditorStore, EditorStoreState, RenderScope } from "./store/types";
 import { logEditorAction } from "./store/middleware";
 import { buildPorts, convertDiagramToEditorGraph } from "./modelConverter";
 
@@ -95,7 +95,7 @@ export class EditorState implements EditorStore {
   } = {};
 
   private storeState: EditorStoreState = createInitialState();
-  private listeners = new Set<(state: EditorStoreState) => void>();
+  private listeners = new Set<(state: EditorStoreState, renderScope: RenderScope) => void>();
 
   constructor() {
     this.syncPublicStateFromStore();
@@ -130,7 +130,7 @@ export class EditorState implements EditorStore {
     return this.storeState;
   }
 
-  public subscribe(listener: (state: EditorStoreState) => void): () => void {
+  public subscribe(listener: (state: EditorStoreState, renderScope: RenderScope) => void): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -142,16 +142,20 @@ export class EditorState implements EditorStore {
     logEditorAction(action);
     this.storeState = editorReducer(this.storeState, action);
     this.syncPublicStateFromStore();
-    this.notifyListeners();
+    this.requestFullRender();
   }
 
-  public requestRender(): void {
-    this.notifyListeners();
+  public requestCanvasRender(): void {
+    this.notifyListeners("canvas");
   }
 
-  private notifyListeners(): void {
+  public requestFullRender(): void {
+    this.notifyListeners("full");
+  }
+
+  private notifyListeners(renderScope: RenderScope): void {
     for (const listener of this.listeners) {
-      listener(this.storeState);
+      listener(this.storeState, renderScope);
     }
   }
 
