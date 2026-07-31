@@ -182,6 +182,101 @@ export function buildComponentStyles(): string {
       white-space: nowrap;
     }
 
+    .sidepanel-port-item {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+    .sidepanel-port-main {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+      min-width: 0;
+    }
+    .monitor-control-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+    }
+    .monitor-port-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+    .monitor-control-row--data {
+      width: 100%;
+    }
+    .monitor-control-row--data .monitor-watch-btn {
+      margin-left: 6px;
+    }
+    .monitor-control-label {
+      margin-left: 12px;
+      margin-right: auto;
+      color: ${COLORS.TEXT_MUTED};
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .monitor-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 26px;
+      width: 26px;
+      height: 24px;
+      padding: 3px;
+      border: 1px solid ${COLORS.UI_BORDER};
+      border-radius: 3px;
+      background: ${COLORS.BUTTON_SECONDARY_BG};
+      color: ${COLORS.TEXT_PRIMARY};
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+    .monitor-icon-btn:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .monitor-icon-btn.active {
+      border-color: ${COLORS.SUCCESS_TEXT};
+      background: ${COLORS.BUTTON_PRIMARY_BG};
+    }
+    .monitor-control-icon {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    .monitor-trigger-btn {
+      color: ${COLORS.SUCCESS_TEXT};
+    }
+    .monitor-trigger-icon {
+      fill: currentColor;
+      stroke: none;
+    }
+    .monitor-force-input {
+      flex: 1;
+      width: auto;
+      min-width: 40px;
+      max-width: 100px;
+      margin: 0 4px;
+      padding: 1px 4px;
+      border: 1px solid rgba(128,128,128,0.3);
+      border-radius: 3px;
+      background: rgba(255,255,255,0.05);
+      color: inherit;
+      font-size: 11px;
+      text-align: center;
+      box-sizing: border-box;
+    }
+
     /* ====== Settings panel ====== */
     .settings-paths-list {
       display: flex;

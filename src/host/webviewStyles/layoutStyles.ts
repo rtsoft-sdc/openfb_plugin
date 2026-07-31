@@ -344,7 +344,7 @@ export function buildLayoutStyles(): string {
     .sidepanel-ports-container {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 10px;
     }
 
     .port-dot {

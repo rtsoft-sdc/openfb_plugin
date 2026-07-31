@@ -21,6 +21,7 @@ export interface RightPanelController {
   confirmWatchState: (portId: string, active: boolean) => void;
   rejectWatchChange: (portId: string, error?: string) => void;
   clearWatchStates: () => void;
+  setMonitoringEnabled: (enabled: boolean) => void;
 }
 
 interface RightPanelOptions {
@@ -31,6 +32,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
   const { state } = options;
 
   let diagramTabMode: DiagramTabMode = "devices";
+  let monitoringEnabled = false;
   const activeWatches = new Set<string>();
   const pendingWatches = new Map<string, "add" | "delete">();
 
@@ -132,6 +134,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
       opcMappingSet,
       showValueWhenTruthyOnly: false,
       editable: true,
+      monitoringEnabled,
       portColorMap: (port) =>
         port.kind === "event" ? CANVAS_COLORS.EVENT_PORT_COLOR : CANVAS_COLORS.DATA_PORT_COLOR,
       textMutedColor: COLORS.TEXT_MUTED,
@@ -146,6 +149,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
       ports: outputPorts,
       nodeParamMap,
       showValueWhenTruthyOnly: true,
+      monitoringEnabled,
       portColorMap: (port) =>
         port.kind === "event" ? CANVAS_COLORS.EVENT_PORT_COLOR : CANVAS_COLORS.DATA_PORT_COLOR,
       textMutedColor: COLORS.TEXT_MUTED,
@@ -182,21 +186,23 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
   function updateWatchButton(button: HTMLButtonElement, key: string): void {
     const pendingOperation = pendingWatches.get(key);
     button.disabled = pendingOperation !== undefined;
-    button.title = "";
+    let tooltip = tr("monitoring.watchTooltip");
 
     if (pendingOperation === "add") {
       button.classList.remove("active");
-      button.textContent = tr("monitoring.adding");
+      tooltip = tr("monitoring.adding");
     } else if (pendingOperation === "delete") {
       button.classList.add("active");
-      button.textContent = tr("monitoring.removing");
+      tooltip = tr("monitoring.removing");
     } else if (activeWatches.has(key)) {
       button.classList.add("active");
-      button.textContent = tr("monitoring.watching");
+      tooltip = tr("monitoring.watching");
     } else {
       button.classList.remove("active");
-      button.textContent = tr("monitoring.watch");
     }
+
+    button.title = tooltip;
+    button.setAttribute("aria-label", tooltip);
   }
 
   function findWatchButton(portId: string): HTMLButtonElement | undefined {
@@ -248,6 +254,12 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
       if (nodeId && portName) updateWatchButton(button, `${nodeId}.${portName}`);
     }
     state.requestCanvasRender();
+  }
+
+  function setMonitoringEnabled(enabled: boolean): void {
+    if (monitoringEnabled === enabled) return;
+    monitoringEnabled = enabled;
+    updateSidepanel();
   }
 
   function attachMonitoringHandlers(container: HTMLElement): void {
@@ -509,5 +521,6 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
     confirmWatchState,
     rejectWatchChange,
     clearWatchStates,
+    setMonitoringEnabled,
   };
 }

@@ -46,6 +46,7 @@ const resources = {
     stopMonitor: { en: "Stop Monitor", ru: "Остановить мониторинг" },
   },
   monitoring: {
+    label: { en: "Monitoring:", ru: "Мониторинг:" },
     watch: { en: "Watch", ru: "Следить" },
     watching: { en: "Watching", ru: "Слежение" },
     adding: { en: "Adding...", ru: "Добавление..." },

@@ -213,7 +213,10 @@ const messageHandler = createMessageHandler({
   confirmWatchState: rightPanel.confirmWatchState,
   rejectWatchChange: rightPanel.rejectWatchChange,
   clearWatchStates: rightPanel.clearWatchStates,
-  setMonitoringEnabled: toolbar.setMonitoringEnabled,
+  setMonitoringEnabled: (enabled: boolean) => {
+    toolbar.setMonitoringEnabled(enabled);
+    rightPanel.setMonitoringEnabled(enabled);
+  },
 });
 
 window.addEventListener("message", messageHandler);
