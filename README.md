@@ -9,9 +9,9 @@ OpenFB Plugin adds an interactive IEC 61499 Function Block Diagram (FBD) editor 
 - Creates connections between ports (event/data) with compatibility validation.
 - Deletes blocks and connections (`Delete` key and context menu).
 - Allows editing block parameters and OPC UA mappings (marks inputs and outputs as publishable via an OPC UA server using a ForgeLogic-compatible format).
-- **Real-time Monitoring:** Connect to a running FORTE device to read port values (`Watch`), simulate events (`Trigger`), and force variable values (`Force`) directly from the VS Code interface.
+- **Real-time Monitoring:** Connect to a running FORTE device to read port values (`Watch`), simulate events (`Trigger`), and force variable values (`Force`) from compact controls in the block properties panel. Runtime controls are shown only while monitoring is active.
 - **Live Block Search:** Instantly find blocks in the library with a dedicated search bar that auto-expands matching folders.
-- Saves project changes back to `.sys` with robust parsing (no more lost connections or missing ports after saving).
+- Saves project changes back to `.sys` while keeping event and data connections in their correct XML sections, placing START connections in the mapped Resource, and preserving unknown vendor metadata.
 - Generates `.fboot` and deploys to the OpenFB runtime.
 - Shows logs in both Webview and Extension Output.
 - During deployment, prompts to create a `.fboot` file if it is missing.
@@ -45,21 +45,14 @@ OpenFB Plugin adds an interactive IEC 61499 Function Block Diagram (FBD) editor 
 
 ## Recent Changes (v0.2.0)
 
-- **Added Real-time Monitoring:** Full integration with 4diac FORTE protocol (Watch, Trigger, Force).
+- **Added Real-time Monitoring:** Full integration with the 4diac FORTE protocol (Watch, Trigger, Force), including compact icon controls in the block properties panel.
 - **Added Live Search:** Instant filtering in the Block Library panel with auto-expanding folders.
 - **Fixed Critical Save/Parse Bugs:** Resolved issues where blocks lost their ports (turned into "ovals") after saving. Implemented fuzzy type matching for reliable model reloading.
-- **Fixed START Block Handling:** The virtual START block now correctly renders in the UI, and its connections are strictly read from/written to the `<Resource>` section, ensuring 100% compatibility with 4diac IDE and preventing XML duplication.
+- **Fixed SYS Connection Saving:** EventConnections and DataConnections are synchronized independently without duplicates, while unknown XML metadata is preserved.
+- **Fixed START Block Handling:** The virtual START block now correctly renders in the UI. Its connections are stored in the Resource selected by Mapping, and removing a START connection also cleans up stale copies from other Resources.
 - Updated `.fboot` generation/deployment dialogs with action confirmations.
 - Improved handling of `Type Library` paths for multiple `.sys` projects.
 
 ## Requirements
 
 - VS Code 1.85.0+
-
-## Development Team (v0.2.0)
-
-The current version of the plugin was significantly expanded, stabilized, and brought to production-ready state through the combined efforts of:
-
-- **Loushkin Felix Aleksandrovich** — *Technical lead, integration & stabilization.* Implemented per-block code generation, led the mass fix of critical parsing and saving bugs, and ensured architectural integrity through code review.
-- **Lombrozov Andrei Vladimirovich** — *SYS generation & monitoring.* Developed the "Create SYS from scratch" feature and implemented the real-time monitoring subsystem over the 4diac FORTE protocol (Watch, Trigger, Force).
-- **Astafiev Nikolai Georgievich** — *FBOOT generation & UI.* Fixed critical bugs in `.fboot` generation, normalized canvas coordinates, and contributed to debugging key plugin components.
