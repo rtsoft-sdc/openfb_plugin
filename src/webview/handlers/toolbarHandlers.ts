@@ -1,4 +1,5 @@
 import type { WebviewLogger } from "../logging";
+import { tr } from "../i18nService";
 
 interface HostApi {
   postMessage(message: unknown): void;
@@ -19,7 +20,12 @@ interface ToolbarHandlersDeps {
   getSaveData: () => { model: any; nodes: any[]; normParams: any } | undefined;
 }
 
-export function setupToolbarHandlers(deps: ToolbarHandlersDeps): void {
+export interface ToolbarController {
+  setMonitoringEnabled: (enabled: boolean) => void;
+  refreshLabels: () => void;
+}
+
+export function setupToolbarHandlers(deps: ToolbarHandlersDeps): ToolbarController {
   const { logger, vscode, openSettingsPanel, openNewFBDialog, openPalettePanel, getSaveData } = deps;
 
   /** Bind a button to post a simple message to the extension host. */
@@ -105,14 +111,22 @@ export function setupToolbarHandlers(deps: ToolbarHandlersDeps): void {
     let monitoringEnabled = false;
 
     const monitoringBtn = document.getElementById("monitoringToggleBtn") as HTMLButtonElement | null;
+    const setMonitoringEnabled = (enabled: boolean): void => {
+      monitoringEnabled = enabled;
+      if (monitoringBtn) {
+        monitoringBtn.textContent = tr(monitoringEnabled ? "toolbar.stopMonitor" : "toolbar.monitor");
+      }
+    };
+
     if (monitoringBtn) {
       monitoringBtn.addEventListener("click", () => {
-        monitoringEnabled = !monitoringEnabled;
-        monitoringBtn.textContent = monitoringEnabled ? "Stop Monitor" : "Monitor";
+        setMonitoringEnabled(!monitoringEnabled);
 
         vscode?.postMessage({
           type: monitoringEnabled ? "monitoring:start" : "monitoring:stop",
         });
       });
     }
+
+    return { setMonitoringEnabled, refreshLabels: () => setMonitoringEnabled(monitoringEnabled) };
   }

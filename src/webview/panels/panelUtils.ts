@@ -3,6 +3,7 @@
  */
 
 import { buildCollapsibleSectionHtml } from "./components/collapsible";
+import { tr } from "../i18nService";
 export type { CollapsibleSectionOptions } from "./components/collapsible";
 export { buildCollapsibleSectionHtml } from "./components/collapsible";
 
@@ -75,18 +76,18 @@ export function buildPortSectionHtml(options: PortBuilderOptions): string {
       contentHtml += `<div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">`;
 
       contentHtml += `<div style="display: flex; gap: 4px;">`;
-      contentHtml += `<button class="monitor-watch-btn" data-node-id="${nodeId}" data-port-name="${port.name}" title="Следить за значением" style="flex: 0 0 55px; font-size: 11px; padding: 4px 0; border-radius: 3px; cursor: pointer; box-sizing: border-box; text-align: center;">Watch</button>`;
+      contentHtml += `<button class="monitor-watch-btn" data-node-id="${nodeId}" data-port-name="${port.name}" title="${tr("monitoring.watchTooltip")}" style="flex: 0 0 70px; font-size: 11px; padding: 4px 0; border-radius: 3px; cursor: pointer; box-sizing: border-box; text-align: center;">${tr("monitoring.watch")}</button>`;
 
       if (port.kind === "event" && port.direction === "input") {
-        contentHtml += `<button class="monitor-trigger-btn" data-node-id="${nodeId}" data-port-name="${port.name}" title="Сымитировать событие" style="flex: 0 0 55px; font-size: 11px; padding: 4px 0; border-radius: 3px; cursor: pointer; box-sizing: border-box; text-align: center;">Trigger</button>`;
+        contentHtml += `<button class="monitor-trigger-btn" data-node-id="${nodeId}" data-port-name="${port.name}" title="${tr("monitoring.triggerTooltip")}" style="flex: 0 0 70px; font-size: 11px; padding: 4px 0; border-radius: 3px; cursor: pointer; box-sizing: border-box; text-align: center;">${tr("monitoring.trigger")}</button>`;
       }
       contentHtml += `</div>`;
 
       // Строка 2
       if (port.kind === "data" && port.direction === "input") {
         contentHtml += `<div style="display: flex; gap: 4px;">`;
-        contentHtml += `<input type="text" class="monitor-force-input" placeholder="Force" data-node-id="${nodeId}" data-port-name="${port.name}" style="flex: 0 0 40px !important; width: 40px !important; min-width: 40px !important; max-width: 40px !important; font-size: 11px; padding: 4px 4px; border: 1px solid rgba(128,128,128,0.3); border-radius: 3px; background: rgba(255,255,255,0.05); color: inherit; box-sizing: border-box;" />`;
-        contentHtml += `<button class="monitor-force-btn" data-node-id="${nodeId}" data-port-name="${port.name}" title="Принудительно задать значение" style="flex: 0 0 55px !important; width: 55px !important; min-width: 55px !important; max-width: 55px !important; font-size: 11px; padding: 4px 0; border-radius: 3px; cursor: pointer; box-sizing: border-box; text-align: center;">Force</button>`;
+        contentHtml += `<input type="text" class="monitor-force-input" placeholder="${tr("monitoring.forcePlaceholder")}" data-node-id="${nodeId}" data-port-name="${port.name}" style="flex: 0 0 70px !important; width: 70px !important; min-width: 70px !important; max-width: 70px !important; font-size: 11px; padding: 4px 4px; border: 1px solid rgba(128,128,128,0.3); border-radius: 3px; background: rgba(255,255,255,0.05); color: inherit; box-sizing: border-box;" />`;
+        contentHtml += `<button class="monitor-force-btn" data-node-id="${nodeId}" data-port-name="${port.name}" title="${tr("monitoring.forceTooltip")}" style="flex: 0 0 70px !important; width: 70px !important; min-width: 70px !important; max-width: 70px !important; font-size: 11px; padding: 4px 0; border-radius: 3px; cursor: pointer; box-sizing: border-box; text-align: center;">${tr("monitoring.force")}</button>`;
         contentHtml += `</div>`;
       }
       contentHtml += `</div>`;

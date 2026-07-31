@@ -42,6 +42,35 @@ const resources = {
     saveAs: { en: "Save As", ru: "Сохранить как" },
     settings: { en: "Settings", ru: "Настройки" },
     settingsTooltip: { en: "Open settings", ru: "Открыть настройки" },
+    monitor: { en: "Monitor", ru: "Мониторинг" },
+    stopMonitor: { en: "Stop Monitor", ru: "Остановить мониторинг" },
+  },
+  monitoring: {
+    watch: { en: "Watch", ru: "Следить" },
+    watching: { en: "Watching", ru: "Слежение" },
+    adding: { en: "Adding...", ru: "Добавление..." },
+    removing: { en: "Removing...", ru: "Удаление..." },
+    watchTooltip: { en: "Watch value", ru: "Следить за значением" },
+    trigger: { en: "Trigger", ru: "Вызвать" },
+    triggerTooltip: { en: "Trigger event", ru: "Сымитировать событие" },
+    force: { en: "Force", ru: "Задать" },
+    forcePlaceholder: { en: "Force", ru: "Значение" },
+    forceTooltip: {
+      en: "Force value",
+      ru: "Принудительно задать значение",
+    },
+    enableFailed: {
+      en: "Failed to enable watch {portId}: {error}",
+      ru: "Не удалось включить мониторинг {portId}: {error}",
+    },
+    disableFailed: {
+      en: "Failed to disable watch {portId}: {error}",
+      ru: "Не удалось отключить мониторинг {portId}: {error}",
+    },
+    stoppedWithError: {
+      en: "Monitoring stopped: {error}",
+      ru: "Мониторинг остановлен: {error}",
+    },
   },
   panel: {
     typeLibrary: {

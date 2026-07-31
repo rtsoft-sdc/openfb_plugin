@@ -129,7 +129,7 @@ const canvasLayout = createCanvasLayout({
 window.addEventListener("resize", canvasLayout.resize);
 canvasLayout.resize();
 
-setupToolbarHandlers({
+const toolbar = setupToolbarHandlers({
   logger,
   vscode,
   openSettingsPanel: settingsDialog.openSettingsModal,
@@ -184,6 +184,7 @@ function refreshStaticLabels(): void {
     settingsBtn.textContent = `\u2699 ${tr("toolbar.settings")}`;
     settingsBtn.title = tr("toolbar.settingsTooltip");
   }
+  toolbar.refreshLabels();
   updateSidepanel();
 }
 
@@ -209,6 +210,10 @@ const messageHandler = createMessageHandler({
   setSettingsStatus: settingsDialog.setSettingsStatus,
   handleCreateFbTypeResult: newFbDialog.handleCreateFbTypeResult,
   refreshStaticLabels,
+  confirmWatchState: rightPanel.confirmWatchState,
+  rejectWatchChange: rightPanel.rejectWatchChange,
+  clearWatchStates: rightPanel.clearWatchStates,
+  setMonitoringEnabled: toolbar.setMonitoringEnabled,
 });
 
 window.addEventListener("message", messageHandler);

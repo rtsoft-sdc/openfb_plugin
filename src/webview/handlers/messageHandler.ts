@@ -21,6 +21,7 @@ export interface ExtensionMessage {
   fbTypesTree?: TreeNode[];
   portId?: string;
   error?: string;
+  operation?: "add" | "delete";
 }
 
 interface LeftPanelDeps {
@@ -51,6 +52,10 @@ interface MessageHandlerDeps {
   setSettingsStatus: (text: string, color: string) => void;
   handleCreateFbTypeResult: (payload?: { success?: boolean; filePath?: string; error?: string }) => void;
   refreshStaticLabels: () => void;
+  confirmWatchState: (portId: string, active: boolean) => void;
+  rejectWatchChange: (portId: string, error?: string) => void;
+  clearWatchStates: () => void;
+  setMonitoringEnabled: (enabled: boolean) => void;
 }
 
 function handleSettingsLoaded(event: MessageEvent<ExtensionMessage>, deps: MessageHandlerDeps): void {
@@ -259,34 +264,28 @@ export function createMessageHandler(deps: MessageHandlerDeps) {
       case "create-fb-type-result":
         handleCreateFbTypeResult(event, deps);
         return;
-      case "monitoring:watch-added":
-        deps.logger.info("Watch added:", event.data.portId);
+      case "monitoring:started":
+        deps.setMonitoringEnabled(true);
         return;
-      case "monitoring:watch-deleted": {
-        deps.logger.info("Watch deleted:", event.data.portId);
-
+      case "monitoring:stopped":
+        deps.setMonitoringEnabled(false);
+        deps.clearWatchStates();
+        return;
+      case "monitoring:watch-added": {
         const portId = String(event.data.portId || "");
-        const lastDot = portId.lastIndexOf(".");
-        if (lastDot > 0) {
-          const nodeId = portId.slice(0, lastDot);
-          const portName = portId.slice(lastDot + 1);
-
-          const node = deps.state.nodes.find((n) => n.id === nodeId);
-          const port = node?.ports.find((p) => p.name === portName);
-
-          if (port) {
-            port.monitoringValue = undefined;
-            port.monitoringForced = undefined;
-            port.monitoringActive = false;
-            deps.state.requestCanvasRender();
-          }
-        }
-
+        if (portId) deps.confirmWatchState(portId, true);
         return;
       }
-      case "monitoring:error":
-        deps.logger.error("Monitoring error:", event.data.error);
+      case "monitoring:watch-deleted": {
+        const portId = String(event.data.portId || "");
+        if (portId) deps.confirmWatchState(portId, false);
         return;
+      }
+      case "monitoring:error": {
+        const portId = String(event.data.portId || "");
+        if (portId) deps.rejectWatchChange(portId, event.data.error);
+        return;
+      }
       case "monitoring:values": {
         const payload = event.data.payload as MonitoringSnapshot | undefined;
         const values = payload?.values || [];
