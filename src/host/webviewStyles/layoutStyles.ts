@@ -16,55 +16,115 @@ export function buildLayoutStyles(): string {
       top: 0;
       height: 48px;
       z-index: 1000;
-      display: flex;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: center;
+      gap: 8px;
       background: ${EXTENSION_COLORS.TOOLBAR_BG};
       padding: 0 12px;
       border-top: 1px solid ${EXTENSION_COLORS.TOOLBAR_BORDER};
       border-bottom: 1px solid ${EXTENSION_COLORS.TOOLBAR_BORDER};
       box-shadow: 0 1px 4px rgba(0,0,0,0.06);
     }
-    .toolbar-left {
-      position: absolute;
-      left: 12px;
+    .toolbar-group {
       display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .toolbar-center {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .toolbar-right {
-      margin-left: auto;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    #toolbar button {
-      padding: 8px 12px;
-      border: 1px solid ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BORDER};
-      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BG};
-      color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_TEXT};
-      cursor: pointer;
-      border-radius: 4px;
-      font-family: Roboto, sans-serif;
-    }
-    #toolbar button:hover { background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_HOVER}; }
-    #toolbar #settingsBtn, #toolbar #saveAsBtn {
-      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_BG};
-      color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_TEXT};
-      border: 1px solid ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_BORDER};
-      display: inline-flex;
       align-items: center;
       gap: 6px;
+    }
+    .toolbar-right {
+      padding-left: 8px;
+      border-left: 1px solid ${EXTENSION_COLORS.TOOLBAR_BORDER};
+    }
+    .toolbar-save-group {
+      position: relative;
+      gap: 0;
+      padding-right: 8px;
+      border-right: 1px solid ${EXTENSION_COLORS.TOOLBAR_BORDER};
+    }
+    .toolbar-middle {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-self: center;
+      gap: 8px;
+    }
+    .toolbar-actions-group {
+      padding-left: 8px;
+      border-left: 1px solid ${EXTENSION_COLORS.TOOLBAR_BORDER};
+    }
+    #toolbar button {
+      min-height: 30px;
+      padding: 6px 10px;
+      border: 1px solid ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_BORDER};
+      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_BG};
+      color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_TEXT};
+      cursor: pointer;
+      border-radius: 4px;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    #toolbar button:hover {
+      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_HOVER};
+    }
+    #toolbar #createBlockBtn,
+    #toolbar #addBlockBtn {
+      border-color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BORDER};
+      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BG};
+      color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_TEXT};
+    }
+    #toolbar #createBlockBtn:hover,
+    #toolbar #addBlockBtn:hover {
+      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_HOVER};
+    }
+    #toolbar #generateFbootBtn,
+    #toolbar #deployBtn,
+    #toolbar #monitoringToggleBtn {
+      border-color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_ACTION_BORDER};
+      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_ACTION_BG};
+      color: ${EXTENSION_COLORS.TOOLBAR_BUTTON_ACTION_TEXT};
+    }
+    #toolbar #generateFbootBtn:hover,
+    #toolbar #deployBtn:hover,
+    #toolbar #monitoringToggleBtn:hover {
+      background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_ACTION_HOVER};
+    }
+    #toolbar #saveBtn {
+      border-radius: 4px 0 0 4px;
       font-weight: 500;
     }
-    #toolbar #settingsBtn:hover, #toolbar #saveAsBtn:hover {
+    #toolbar #saveMenuBtn {
+      width: 28px;
+      margin-left: -1px;
+      padding: 6px;
+      border-radius: 0 4px 4px 0;
+    }
+    #toolbar #settingsBtn {
+      width: 32px;
+      padding: 6px;
+      font-size: 16px;
+    }
+    .toolbar-save-menu {
+      position: absolute;
+      left: 0;
+      top: calc(100% + 7px);
+      z-index: 1100;
+      min-width: 150px;
+      padding: 4px;
+      background: ${EXTENSION_COLORS.PANEL_BG};
+      border: 1px solid ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_BORDER};
+      border-radius: 4px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.16);
+    }
+    .toolbar-save-menu[hidden] {
+      display: none;
+    }
+    #toolbar .toolbar-save-menu #saveAsBtn {
+      width: 100%;
+      border-color: transparent;
+      background: transparent;
+      text-align: left;
+    }
+    #toolbar .toolbar-save-menu #saveAsBtn:hover {
       background: ${EXTENSION_COLORS.TOOLBAR_BUTTON_SECONDARY_HOVER};
     }
     
@@ -344,7 +404,7 @@ export function buildLayoutStyles(): string {
     .sidepanel-ports-container {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 10px;
     }
 
     .port-dot {

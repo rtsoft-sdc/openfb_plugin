@@ -18,6 +18,10 @@ export interface RightPanelController {
   updateSidepanel: () => void;
   setDiagramTab: (tab: DiagramTabMode) => void;
   getDiagramTab: () => DiagramTabMode;
+  confirmWatchState: (portId: string, active: boolean) => void;
+  rejectWatchChange: (portId: string, error?: string) => void;
+  clearWatchStates: () => void;
+  setMonitoringEnabled: (enabled: boolean) => void;
 }
 
 interface RightPanelOptions {
@@ -28,6 +32,9 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
   const { state } = options;
 
   let diagramTabMode: DiagramTabMode = "devices";
+  let monitoringEnabled = false;
+  const activeWatches = new Set<string>();
+  const pendingWatches = new Map<string, "add" | "delete">();
 
   function renderDevicesTab(): void {
     const sidepanelHeader = document.getElementById("sidepanel-header");
@@ -127,6 +134,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
       opcMappingSet,
       showValueWhenTruthyOnly: false,
       editable: true,
+      monitoringEnabled,
       portColorMap: (port) =>
         port.kind === "event" ? CANVAS_COLORS.EVENT_PORT_COLOR : CANVAS_COLORS.DATA_PORT_COLOR,
       textMutedColor: COLORS.TEXT_MUTED,
@@ -141,6 +149,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
       ports: outputPorts,
       nodeParamMap,
       showValueWhenTruthyOnly: true,
+      monitoringEnabled,
       portColorMap: (port) =>
         port.kind === "event" ? CANVAS_COLORS.EVENT_PORT_COLOR : CANVAS_COLORS.DATA_PORT_COLOR,
       textMutedColor: COLORS.TEXT_MUTED,
@@ -160,6 +169,178 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
     } else {
       renderBlockInfoTab();
     }
+  }
+
+  function clearPortMonitoringValue(nodeId: string, portName: string): void {
+    const node = state.nodes.find((n) => n.id === nodeId);
+    const port = node?.ports.find((p) => p.name === portName);
+
+    if (!port) return;
+
+    port.monitoringValue = undefined;
+    port.monitoringForced = undefined;
+    port.monitoringActive = false;
+    state.requestCanvasRender();
+  }
+
+  function updateWatchButton(button: HTMLButtonElement, key: string): void {
+    const pendingOperation = pendingWatches.get(key);
+    button.disabled = pendingOperation !== undefined;
+    let tooltip = tr("monitoring.watchTooltip");
+
+    if (pendingOperation === "add") {
+      button.classList.remove("active");
+      tooltip = tr("monitoring.adding");
+    } else if (pendingOperation === "delete") {
+      button.classList.add("active");
+      tooltip = tr("monitoring.removing");
+    } else if (activeWatches.has(key)) {
+      button.classList.add("active");
+      tooltip = tr("monitoring.watching");
+    } else {
+      button.classList.remove("active");
+    }
+
+    button.title = tooltip;
+    button.setAttribute("aria-label", tooltip);
+  }
+
+  function findWatchButton(portId: string): HTMLButtonElement | undefined {
+    return Array.from(document.querySelectorAll<HTMLButtonElement>(".monitor-watch-btn")).find(
+      (button) => `${button.dataset.nodeId}.${button.dataset.portName}` === portId,
+    );
+  }
+
+  function confirmWatchState(portId: string, active: boolean): void {
+    pendingWatches.delete(portId);
+    if (active) {
+      activeWatches.add(portId);
+    } else {
+      activeWatches.delete(portId);
+      const lastDot = portId.lastIndexOf(".");
+      if (lastDot > 0) {
+        clearPortMonitoringValue(portId.slice(0, lastDot), portId.slice(lastDot + 1));
+      }
+    }
+
+    const button = findWatchButton(portId);
+    if (button) updateWatchButton(button, portId);
+  }
+
+  function rejectWatchChange(portId: string, error?: string): void {
+    pendingWatches.delete(portId);
+    const button = findWatchButton(portId);
+    if (!button) return;
+
+    updateWatchButton(button, portId);
+    if (error) button.title = error;
+  }
+
+  function clearWatchStates(): void {
+    activeWatches.clear();
+    pendingWatches.clear();
+
+    for (const node of state.nodes) {
+      for (const port of node.ports) {
+        port.monitoringValue = undefined;
+        port.monitoringForced = undefined;
+        port.monitoringActive = false;
+      }
+    }
+
+    for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>(".monitor-watch-btn"))) {
+      const nodeId = button.dataset.nodeId;
+      const portName = button.dataset.portName;
+      if (nodeId && portName) updateWatchButton(button, `${nodeId}.${portName}`);
+    }
+    state.requestCanvasRender();
+  }
+
+  function setMonitoringEnabled(enabled: boolean): void {
+    if (monitoringEnabled === enabled) return;
+    monitoringEnabled = enabled;
+    updateSidepanel();
+  }
+
+  function attachMonitoringHandlers(container: HTMLElement): void {
+    const watchButtons = container.querySelectorAll<HTMLButtonElement>(".monitor-watch-btn");
+
+    Array.from(watchButtons).forEach((btn) => {
+      const nodeId = btn.dataset.nodeId;
+      const portName = btn.dataset.portName;
+      if (!nodeId || !portName) return;
+
+    const key = `${nodeId}.${portName}`;
+
+    updateWatchButton(btn, key);
+
+    btn.addEventListener("click", () => {
+      if (pendingWatches.has(key)) return;
+
+      const isActive = activeWatches.has(key);
+
+      if (isActive) {
+        pendingWatches.set(key, "delete");
+
+        state.sendMessage({
+          type: "monitoring:delete-watch",
+          nodeId,
+          portName,
+        });
+
+        updateWatchButton(btn, key);
+        return;
+      }
+
+      pendingWatches.set(key, "add");
+
+      state.sendMessage({
+        type: "monitoring:add-watch",
+        nodeId,
+        portName,
+      });
+
+      updateWatchButton(btn, key);
+    });
+    });
+
+    const triggerButtons = container.querySelectorAll<HTMLButtonElement>(".monitor-trigger-btn");
+
+    Array.from(triggerButtons).forEach((btn) => {
+      const nodeId = btn.dataset.nodeId;
+      const portName = btn.dataset.portName;
+      if (!nodeId || !portName) return;
+
+      btn.addEventListener("click", () => {
+        state.sendMessage({
+          type: "monitoring:trigger-event",
+          nodeId,
+          portName,
+        });
+      });
+    });
+
+    const forceButtons = container.querySelectorAll<HTMLButtonElement>(".monitor-force-btn");
+
+    Array.from(forceButtons).forEach((btn) => {
+      const nodeId = btn.dataset.nodeId;
+      const portName = btn.dataset.portName;
+      if (!nodeId || !portName) return;
+
+      btn.addEventListener("click", () => {
+        const input = container.querySelector<HTMLInputElement>(
+          `.monitor-force-input[data-node-id="${nodeId}"][data-port-name="${portName}"]`,
+        );
+
+        state.sendMessage({
+          type: "monitoring:force-value",
+          nodeId,
+          portName,
+          value: input?.value ?? "",
+          force: true,
+        });
+      });
+    });
   }
 
   function renderBlockInfoTab(): void {
@@ -207,6 +388,7 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
 
     // Attach event handlers for editable parameter inputs and OPC checkboxes
     attachParameterHandlers(sidepanelContent);
+    attachMonitoringHandlers(sidepanelContent);
   }
 
   /**
@@ -336,5 +518,9 @@ export function createRightPanelController(options: RightPanelOptions): RightPan
     updateSidepanel,
     setDiagramTab,
     getDiagramTab: () => diagramTabMode,
+    confirmWatchState,
+    rejectWatchChange,
+    clearWatchStates,
+    setMonitoringEnabled,
   };
 }

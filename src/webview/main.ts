@@ -84,9 +84,12 @@ updateSidepanel = rightPanel.updateSidepanel;
 settingsDialog.setUpdateSidepanel(updateSidepanel);
 
 // UI reacts to store updates via subscription
-state.subscribe((newState) => {
-  // Re-render canvas on every state change (single source of render triggers)
+state.subscribe((newState, renderScope) => {
   renderer.render(state);
+
+  if (renderScope === "canvas") {
+    return;
+  }
 
   // Hybrid auto-switch: switch to block info tab only if currently on devices tab
   if (newState.ui.selection.nodeId && rightPanel.getDiagramTab() === "devices") {
@@ -126,7 +129,7 @@ const canvasLayout = createCanvasLayout({
 window.addEventListener("resize", canvasLayout.resize);
 canvasLayout.resize();
 
-setupToolbarHandlers({
+const toolbar = setupToolbarHandlers({
   logger,
   vscode,
   openSettingsPanel: settingsDialog.openSettingsModal,
@@ -152,7 +155,7 @@ setupCanvasDnd({
     const rect = canvas.getBoundingClientRect();
     const screenX = event.clientX - rect.left;
     const screenY = event.clientY - rect.top;
-    const worldPos = screenToWorld(canvas, renderer.camera, state.view.zoom, screenX, screenY, renderer.dpr);
+    const worldPos = screenToWorld(canvas,renderer.camera,state.view.zoom,screenX, screenY);
 
     state.addNode(blockType, worldPos.x, worldPos.y);
   },
@@ -167,7 +170,8 @@ function refreshStaticLabels(): void {
     addBlockBtn: "toolbar.addFb",
     generateFbootBtn: "toolbar.generateFboot",
     deployBtn: "toolbar.deploy",
-    saveAsBtn: "toolbar.saveAs",
+    saveBtnLabel: "toolbar.save",
+    saveAsBtnLabel: "toolbar.saveAs",
     "tab-devices": "panel.devices.title",
     "tab-blockinfo": "panel.blockInfo.title",
     "left-sidepanel-header": "panel.typeLibrary.title",
@@ -178,9 +182,11 @@ function refreshStaticLabels(): void {
   }
   const settingsBtn = document.getElementById("settingsBtn");
   if (settingsBtn) {
-    settingsBtn.textContent = `\u2699 ${tr("toolbar.settings")}`;
+    settingsBtn.textContent = "\u2699";
     settingsBtn.title = tr("toolbar.settingsTooltip");
+    settingsBtn.setAttribute("aria-label", tr("toolbar.settings"));
   }
+  toolbar.refreshLabels();
   updateSidepanel();
 }
 
@@ -206,6 +212,13 @@ const messageHandler = createMessageHandler({
   setSettingsStatus: settingsDialog.setSettingsStatus,
   handleCreateFbTypeResult: newFbDialog.handleCreateFbTypeResult,
   refreshStaticLabels,
+  confirmWatchState: rightPanel.confirmWatchState,
+  rejectWatchChange: rightPanel.rejectWatchChange,
+  clearWatchStates: rightPanel.clearWatchStates,
+  setMonitoringEnabled: (enabled: boolean) => {
+    toolbar.setMonitoringEnabled(enabled);
+    rightPanel.setMonitoringEnabled(enabled);
+  },
 });
 
 window.addEventListener("message", messageHandler);

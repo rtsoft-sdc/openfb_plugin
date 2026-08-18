@@ -61,7 +61,7 @@ export class CanvasInputManager {
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
 
-    return screenToWorld(this.canvas, this.renderer.camera, this.state.view.zoom, screenX, screenY, this.renderer.dpr);
+    return screenToWorld(this.canvas,this.renderer.camera, this.state.view.zoom, screenX, screenY);
   };
 
   private onMouseDown = (e: MouseEvent) => {
@@ -72,11 +72,14 @@ export class CanvasInputManager {
       return;
     }
 
-    // Left mouse button for node dragging, node selection, or panning
-    if (e.button !== 0) return;
+     if (e.button !== 0) return;
 
-    // Get world coordinates to check for node selection
-    const worldPos = this.getMousePos(e);
+  const rect = this.canvas.getBoundingClientRect();
+  const screenX = e.clientX - rect.left;
+  const screenY = e.clientY - rect.top;
+  const worldPos = this.getMousePos(e);
+
+
 
     // Check port hit first (for connection creation)
     const hitPort = this.findPortAtPoint(worldPos.x, worldPos.y);
@@ -293,6 +296,7 @@ export class CanvasInputManager {
   /**
    * Right-click context menu on canvas.
    * Shows "Удалить" option when clicking on a node or connection.
+   * Also shows "Generate Python Code" for blocks.
    */
   private onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
@@ -304,9 +308,25 @@ export class CanvasInputManager {
     const clickedNode = this.findNodeAtPoint(worldPos.x, worldPos.y);
     if (clickedNode) {
       this.state.dispatch({ type: "SELECT_NODE", nodeId: clickedNode.id });
-      showContextMenu(e.clientX, e.clientY, () => {
-        this.state.dispatch({ type: "DELETE_NODE", nodeId: clickedNode.id });
-      });
+      showContextMenu(
+        e.clientX, 
+        e.clientY, 
+        () => {
+          this.state.dispatch({ type: "DELETE_NODE", nodeId: clickedNode.id });
+        },
+        () => {
+          // Generate Python Code
+          const blockType = (clickedNode as any).typeShort || 
+                            clickedNode.type || 
+                            clickedNode.id;
+
+          // Send message to extension host
+          this.state.sendMessage({
+            type: "generate-python",
+            blockType: blockType
+          });
+        }
+      );
       return;
     }
 

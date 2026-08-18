@@ -5,7 +5,7 @@ import { getWebviewLogger } from "./logging";
 import { calculateNodeDimensions } from "./layout/nodeLayout";
 import { editorReducer, createInitialState } from "./store/reducer";
 import type { EditorAction } from "./store/actions";
-import type { EditorStore, EditorStoreState } from "./store/types";
+import type { EditorStore, EditorStoreState, RenderScope } from "./store/types";
 import { logEditorAction } from "./store/middleware";
 import { buildPorts, convertDiagramToEditorGraph } from "./modelConverter";
 
@@ -27,6 +27,9 @@ export interface EditorPort extends FBPort {
   y: number;
   value?: string;
   isDefaultValue?: boolean;
+  monitoringValue?: string;
+  monitoringForced?: boolean;
+  monitoringActive?: boolean;
 }
 
 export interface EditorNode {
@@ -92,7 +95,7 @@ export class EditorState implements EditorStore {
   } = {};
 
   private storeState: EditorStoreState = createInitialState();
-  private listeners = new Set<(state: EditorStoreState) => void>();
+  private listeners = new Set<(state: EditorStoreState, renderScope: RenderScope) => void>();
 
   constructor() {
     this.syncPublicStateFromStore();
@@ -106,6 +109,17 @@ export class EditorState implements EditorStore {
   }
 
   /**
+   * Send message to the VS Code extension host
+   */
+  public sendMessage(msg: unknown): void {
+    if (this.postMessageFn) {
+      this.postMessageFn(msg);
+    } else {
+      console.warn("[EditorState] postMessageFn is not set");
+    }
+  }
+
+  /**
    * Get stored normalization parameters (for reverse transform on save).
    */
   public getNormParams(): { minX: number; minY: number; scale: number; offsetX: number; offsetY: number } | undefined {
@@ -116,7 +130,7 @@ export class EditorState implements EditorStore {
     return this.storeState;
   }
 
-  public subscribe(listener: (state: EditorStoreState) => void): () => void {
+  public subscribe(listener: (state: EditorStoreState, renderScope: RenderScope) => void): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -128,12 +142,20 @@ export class EditorState implements EditorStore {
     logEditorAction(action);
     this.storeState = editorReducer(this.storeState, action);
     this.syncPublicStateFromStore();
-    this.notifyListeners();
+    this.requestFullRender();
   }
 
-  private notifyListeners(): void {
+  public requestCanvasRender(): void {
+    this.notifyListeners("canvas");
+  }
+
+  public requestFullRender(): void {
+    this.notifyListeners("full");
+  }
+
+  private notifyListeners(renderScope: RenderScope): void {
     for (const listener of this.listeners) {
-      listener(this.storeState);
+      listener(this.storeState, renderScope);
     }
   }
 

@@ -8,6 +8,7 @@ import type { Logger } from "./logging";
 import { createTypeLibraryResolver, createDiagramLoader } from "./diagramLoader";
 import { readSettingsFromVsCodeConfig } from "./settingsManager";
 import { t } from "../shared/i18n";
+import { MonitoringSession } from "./handlers/monitoringHandler";
 
 const FALLBACK_TIMEOUT_MS = 1500;
 
@@ -34,11 +35,6 @@ export async function openSysDiagramPanel(
   );
 
   const panelDisposables: vscode.Disposable[] = [];
-  panel.onDidDispose(() => {
-    logger.debug("Cleaning up OpenFB Editor panel resources");
-    panelDisposables.forEach(d => d.dispose());
-  }, null, panelDisposables);
-
   panel.webview.html = getWebviewHtml(panel.webview, context.extensionUri, readSettingsFromVsCodeConfig().uiLanguage);
 
   try {
@@ -61,8 +57,50 @@ export async function openSysDiagramPanel(
       searchPaths: [],
     };
 
-    const resolveTypeLibraryPath = createTypeLibraryResolver(sysFileDir, innerLogger);
-    const loadDiagramData = createDiagramLoader(uri, workspaceFolder, shared, resolveTypeLibraryPath, innerLogger);
+    const monitoringSession = new MonitoringSession(
+      panel,
+      () => shared.model,
+      innerLogger,
+    );
+
+    panel.onDidDispose(() => {
+      logger.debug("Cleaning up OpenFB Editor panel resources");
+      panelDisposables.forEach(d => d.dispose());
+      monitoringSession.stop().catch((err) => logger.error("Failed to stop monitoring", err));
+    }, null, panelDisposables);
+
+    let resolveTypeLibraryPath = createTypeLibraryResolver(sysFileDir, innerLogger);
+    let loadDiagramData = createDiagramLoader(uri, workspaceFolder, shared, resolveTypeLibraryPath, innerLogger);
+
+    const switchProject = async (nextUri: vscode.Uri): Promise<void> => {
+      const nextWorkspaceFolder = vscode.workspace.getWorkspaceFolder(nextUri) ?? workspaceFolder;
+      const nextSysFileDir = path.dirname(nextUri.fsPath);
+      const nextResolver = createTypeLibraryResolver(nextSysFileDir, innerLogger);
+      const nextLoader = createDiagramLoader(
+        nextUri,
+        nextWorkspaceFolder,
+        shared,
+        nextResolver,
+        innerLogger,
+      );
+      const previousShared = {
+        model: shared.model,
+        fbTypeMap: shared.fbTypeMap,
+        searchPaths: shared.searchPaths,
+      };
+
+      try {
+        await nextLoader();
+      } catch (error) {
+        shared.model = previousShared.model;
+        shared.fbTypeMap = previousShared.fbTypeMap;
+        shared.searchPaths = previousShared.searchPaths;
+        throw error;
+      }
+
+      resolveTypeLibraryPath = nextResolver;
+      loadDiagramData = nextLoader;
+    };
 
     await loadDiagramData();
 
@@ -85,9 +123,11 @@ export async function openSysDiagramPanel(
       uri,
       logger: innerLogger,
       shared,
-      loadDiagramData,
-      resolveTypeLibraryPath,
+      loadDiagramData: () => loadDiagramData(),
+      switchProject,
+      resolveTypeLibraryPath: () => resolveTypeLibraryPath(),
       basePanelTitle,
+      monitoringSession,
     };
 
     let timeoutHandle: NodeJS.Timeout | undefined;

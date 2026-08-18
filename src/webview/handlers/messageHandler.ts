@@ -7,12 +7,21 @@ import type { TreeNode } from "../panels/leftPanel";
 import type { WebviewLogger } from "../logging";
 import { tr, setLanguage } from "../i18nService";
 import { resolveLanguage } from "../../shared/i18n";
+import type { MonitoringSnapshot } from "../../shared/models/monitoringModel";
 
 export interface ExtensionMessage {
   type: string;
-  payload?: SysModel | PluginSettings | { settings?: PluginSettings; lockedPath?: string } | { success?: boolean; filePath?: string; error?: string } | string;
+  payload?: SysModel
+  | PluginSettings
+  | { settings?: PluginSettings; lockedPath?: string }
+  | { success?: boolean; filePath?: string; error?: string }
+  | MonitoringSnapshot
+  | string;
   fbTypes?: [string, FBTypeModel][];
   fbTypesTree?: TreeNode[];
+  portId?: string;
+  error?: string;
+  operation?: "add" | "delete";
 }
 
 interface LeftPanelDeps {
@@ -43,6 +52,10 @@ interface MessageHandlerDeps {
   setSettingsStatus: (text: string, color: string) => void;
   handleCreateFbTypeResult: (payload?: { success?: boolean; filePath?: string; error?: string }) => void;
   refreshStaticLabels: () => void;
+  confirmWatchState: (portId: string, active: boolean) => void;
+  rejectWatchChange: (portId: string, error?: string) => void;
+  clearWatchStates: () => void;
+  setMonitoringEnabled: (enabled: boolean) => void;
 }
 
 function handleSettingsLoaded(event: MessageEvent<ExtensionMessage>, deps: MessageHandlerDeps): void {
@@ -248,6 +261,48 @@ export function createMessageHandler(deps: MessageHandlerDeps) {
       case "create-fb-type-result":
         handleCreateFbTypeResult(event, deps);
         return;
+      case "monitoring:started":
+        deps.setMonitoringEnabled(true);
+        return;
+      case "monitoring:stopped":
+        deps.setMonitoringEnabled(false);
+        deps.clearWatchStates();
+        return;
+      case "monitoring:watch-added": {
+        const portId = String(event.data.portId || "");
+        if (portId) deps.confirmWatchState(portId, true);
+        return;
+      }
+      case "monitoring:watch-deleted": {
+        const portId = String(event.data.portId || "");
+        if (portId) deps.confirmWatchState(portId, false);
+        return;
+      }
+      case "monitoring:error": {
+        const portId = String(event.data.portId || "");
+        if (portId) deps.rejectWatchChange(portId, event.data.error);
+        return;
+      }
+      case "monitoring:values": {
+        const payload = event.data.payload as MonitoringSnapshot | undefined;
+        const values = payload?.values || [];
+
+        for (const value of values) {
+          const node = deps.state.nodes.find((n) =>
+            value.fb.endsWith(`.${n.id}`) || value.fb === n.id,
+          );
+          const port = node?.ports.find((p) => p.name === value.port);
+
+          if (port) {
+            port.monitoringValue = value.value;
+            port.monitoringForced = value.forced;
+            port.monitoringActive = true;
+          }
+        }
+
+        deps.state.requestCanvasRender();
+        return;
+      }
       default:
         deps.logger.debug("Message type not recognized", event.data?.type);
         return;

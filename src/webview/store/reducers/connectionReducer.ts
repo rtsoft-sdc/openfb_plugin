@@ -8,6 +8,20 @@ import { EditorStoreState } from "../types";
 import { EditorAction } from "../actions";
 import { arePortTypesCompatible } from "../../../shared/portTypeCompatibility";
 import { getWebviewLogger } from "../../logging";
+import { SysConnection } from "../../../shared/models/sysModel";
+import {
+  isStartConnection,
+  updateStartConnection,
+} from "../../../shared/resourceMapping";
+
+function splitPortId(portId: string): { block: string; port: string } | undefined {
+  const separator = portId.lastIndexOf(".");
+  if (separator <= 0 || separator === portId.length - 1) return undefined;
+  return {
+    block: portId.slice(0, separator),
+    port: portId.slice(separator + 1),
+  };
+}
 
 export function reduceConnectionAction(
   state: EditorStoreState,
@@ -121,29 +135,41 @@ export function reduceConnectionAction(
       };
 
       // Build model-level DiagramConnection
-      const [srcBlock, srcPort] = sourcePortId.split(".");
-      const [dstBlock, dstPort] = destPortId.split(".");
-      const modelConn = {
-        fromBlock: srcBlock,
-        fromPort: srcPort,
-        toBlock: dstBlock,
-        toPort: dstPort,
+      const sourceEndpoint = splitPortId(sourcePortId);
+      const destinationEndpoint = splitPortId(destPortId);
+      if (!sourceEndpoint || !destinationEndpoint) {
+        logger.warn(`Connection rejected: invalid endpoint between ${sourcePortId} and ${destPortId}`);
+        return { ...state, ui: { ...state.ui, pendingConnection: undefined } };
+      }
+      const modelConn: SysConnection = {
+        fromBlock: sourceEndpoint.block,
+        fromPort: sourceEndpoint.port,
+        toBlock: destinationEndpoint.block,
+        toPort: destinationEndpoint.port,
         type: pending.fromPortKind as "event" | "data",
       };
 
       const currentModel = state.diagram.model;
-      const updatedModel = currentModel
-        ? {
-            ...currentModel,
-            subAppNetwork: {
-              ...currentModel.subAppNetwork,
-              connections: [
-                ...(currentModel.subAppNetwork.connections || []),
-                modelConn,
-              ],
-            },
-          }
-        : currentModel;
+      let updatedModel = currentModel;
+      if (currentModel) {
+        try {
+          updatedModel = isStartConnection(modelConn)
+            ? updateStartConnection(currentModel, modelConn, "add")
+            : {
+                ...currentModel,
+                subAppNetwork: {
+                  ...currentModel.subAppNetwork,
+                  connections: [
+                    ...(currentModel.subAppNetwork.connections || []),
+                    modelConn,
+                  ],
+                },
+              };
+        } catch (error) {
+          logger.error("Connection rejected", error);
+          return { ...state, ui: { ...state.ui, pendingConnection: undefined } };
+        }
+      }
 
       const srcDataType =
         pending.fromPortDirection === "output"
@@ -204,28 +230,48 @@ export function reduceConnectionAction(
         (c) => c.id !== connId,
       );
 
-      const [fromBlock, fromPort] = conn.fromPortId.split(".");
-      const [toBlock, toPort] = conn.toPortId.split(".");
+      const sourceEndpoint = splitPortId(conn.fromPortId);
+      const destinationEndpoint = splitPortId(conn.toPortId);
+      if (!sourceEndpoint || !destinationEndpoint) {
+        logger.warn(`DELETE_CONNECTION: invalid endpoint in "${connId}"`);
+        return state;
+      }
 
       const model = state.diagram.model;
       let updatedModel = model;
-      if (model?.subAppNetwork?.connections) {
-        const updatedModelConns = model.subAppNetwork.connections.filter(
-          (c) =>
-            !(
-              c.fromBlock === fromBlock &&
-              c.fromPort === fromPort &&
-              c.toBlock === toBlock &&
-              c.toPort === toPort
-            ),
-        );
-        updatedModel = {
-          ...model,
-          subAppNetwork: {
-            ...model.subAppNetwork,
-            connections: updatedModelConns,
-          },
+      if (model) {
+        const modelConnection: SysConnection = {
+          fromBlock: sourceEndpoint.block,
+          fromPort: sourceEndpoint.port,
+          toBlock: destinationEndpoint.block,
+          toPort: destinationEndpoint.port,
+          type: conn.type,
         };
+        try {
+          if (isStartConnection(modelConnection)) {
+            updatedModel = updateStartConnection(model, modelConnection, "remove");
+          } else if (model.subAppNetwork.connections) {
+            const updatedModelConns = model.subAppNetwork.connections.filter(
+              c =>
+                !(
+                  c.fromBlock === modelConnection.fromBlock &&
+                  c.fromPort === modelConnection.fromPort &&
+                  c.toBlock === modelConnection.toBlock &&
+                  c.toPort === modelConnection.toPort
+                ),
+            );
+            updatedModel = {
+              ...model,
+              subAppNetwork: {
+                ...model.subAppNetwork,
+                connections: updatedModelConns,
+              },
+            };
+          }
+        } catch (error) {
+          logger.error("Connection deletion rejected", error);
+          return state;
+        }
       }
 
       logger.info(`Connection deleted: ${connId}`);

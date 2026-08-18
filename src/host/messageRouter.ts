@@ -9,6 +9,8 @@ import type { Logger } from "./logging";
 import type { NormParams } from "./parsing/sysPatcher";
 import { readSettingsFromVsCodeConfig } from "./settingsManager";
 import { t } from "../shared/i18n";
+import { handleGeneratePython } from "./handlers/pythonGenerator";
+import type { MonitoringSession } from "./handlers/monitoringHandler";
 
 /**
  * Shared context available to every message handler.
@@ -18,6 +20,7 @@ export interface MessageContext {
   panel: vscode.WebviewPanel;
   uri: vscode.Uri;
   logger: Logger;
+  monitoringSession: MonitoringSession;
 
   /** Mutable shared state from the activate() scope. */
   shared: {
@@ -28,6 +31,8 @@ export interface MessageContext {
 
   /** Reload diagram data (re-parse .sys file, refresh registry). */
   loadDiagramData: () => Promise<void>;
+  /** Rebind this panel to another .sys file and load its model/type library. */
+  switchProject: (uri: vscode.Uri) => Promise<void>;
   /** Resolve the "Type Library" folder next to .sys. */
   resolveTypeLibraryPath: () => string | undefined;
   /** Base panel title (file name without extension). */
@@ -39,14 +44,21 @@ export type WebviewMessage =
   | { type: "ready" }
   | { type: "deploy" }
   | { type: "generateFboot" }
-  | { type: "save-sys"; model?: SysModel; nodes?: Array<{ id: string; x: number; y: number }>; normParams?: NormParams }
+  | { type: "save-sys"; model?: SysModel; nodes?: Array<{ id: string; x: number; y: number }>; normParams?: NormParams; targetPath?: string; saveMode?: "save" | "save-as" }
   | { type: "settings:load" }
   | { type: "settings:save"; payload?: unknown }
   | { type: "settings:pick-path" }
   | { type: "request-all-fb-types" }
   | { type: "dirty-state-changed"; isDirty?: boolean }
   | { type: "webview-log"; level?: string; message?: string; args?: string[] }
-  | { type: "create-fb-type"; payload?: unknown };
+  | { type: "create-fb-type"; payload?: unknown }
+  | { type: "generate-python"; payload?: unknown }
+  | { type: "monitoring:start" }
+  | { type: "monitoring:stop" }
+  | { type: "monitoring:add-watch"; nodeId: string; portName: string }
+  | { type: "monitoring:delete-watch"; nodeId: string; portName: string }
+  | { type: "monitoring:force-value"; nodeId: string; portName: string; value: string; force: boolean }
+  | { type: "monitoring:trigger-event"; nodeId: string; portName: string };
 
 /**
  * Route a single webview message to the appropriate handler.
@@ -78,6 +90,27 @@ export async function routeWebviewMessage(m: WebviewMessage, ctx: MessageContext
       return handleWebviewLog(m, ctx);
     case "create-fb-type":
       return handleCreateFbType(m, ctx);
+    case "generate-python":
+      return handleGeneratePython(m, ctx);
+
+    case "monitoring:start":
+      await ctx.monitoringSession.start();
+      return true;
+    case "monitoring:stop":
+      await ctx.monitoringSession.stop();
+      return true;
+    case "monitoring:add-watch":
+      await ctx.monitoringSession.addWatch(m.nodeId, m.portName);
+      return true;
+    case "monitoring:delete-watch":
+      await ctx.monitoringSession.deleteWatch(m.nodeId, m.portName);
+      return true;
+    case "monitoring:force-value":
+      await ctx.monitoringSession.forceValue(m.nodeId, m.portName, m.value, m.force);
+      return true;
+    case "monitoring:trigger-event":
+      await ctx.monitoringSession.triggerEvent(m.nodeId, m.portName);
+      return true;
     default:
       return false;
   }
