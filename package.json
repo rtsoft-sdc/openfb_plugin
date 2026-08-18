@@ -4,7 +4,7 @@
   "displayName": "%displayName%",
   "description": "%description%",
   "icon": "images/icon.png",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/rtsoft-sdc/openfb_plugin.git"
@@ -35,6 +35,12 @@
       }
     ],
     "menus": {
+      "file/newFile": [
+        {
+          "command": "openfb.plugin.createSysProject",
+          "group": "file"
+        }
+      ],
       "explorer/context": [
         {
           "when": "resourceFilename =~ /\\.sys$/",
