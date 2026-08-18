@@ -26,7 +26,7 @@ OpenFB Plugin adds an interactive IEC 61499 Function Block Diagram (FBD) editor 
 ## Quick Start
 
 1. Install the extension in VS Code.
-2. **Creating a new project**: Press `Ctrl+Shift+P`, type `OpenFB: Create SYS project` (or `OpenFB: Создать sys проект`), and follow the prompts to generate a new `.sys` file from scratch.
+2. **Creating a new project**: Open **File → New File** and select `OpenFB: Create SYS project` (or `OpenFB: Создать sys проект`). The same command is also available from the Command Palette (`Ctrl+Shift+P`).
 3. **Opening an existing project**: In the Explorer, right-click an existing `.sys` file and select **OpenFB: Open project diagram**.
 
 ## Settings
