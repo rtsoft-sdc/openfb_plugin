@@ -1,6 +1,7 @@
 import { createXmlParser } from "../parsing/xmlParserFactory";
 import type { MonitoringValue } from "../../shared/models/monitoringModel";
 import { asArray } from "../../shared/utils/arrayUtils";
+import { escapeXml } from "../../shared/utils/xmlEscape";
 
 /**
  * Build binary packet for openFB/FORTE protocol.
@@ -143,23 +144,23 @@ export function extractResourceNamesFromQueryResponse(xml: string): string[] {
 }
 
 export function buildAddWatchRequest(id: number, source: string): string {
-  return `<Request ID="${id}" Action="CREATE"><Watch Source="${source}" Destination="*" /></Request>`;
+  return `<Request ID="${escapeXml(String(id))}" Action="CREATE"><Watch Source="${escapeXml(source)}" Destination="*" /></Request>`;
 }
 
 export function buildDeleteWatchRequest(id: number, source: string): string {
-  return `<Request ID="${id}" Action="DELETE"><Watch Source="${source}" Destination="*" /></Request>`;
+  return `<Request ID="${escapeXml(String(id))}" Action="DELETE"><Watch Source="${escapeXml(source)}" Destination="*" /></Request>`;
 }
 
 export function buildReadWatchesRequest(id: number): string {
-  return `<Request ID="${id}" Action="READ"><Watches/></Request>`;
+  return `<Request ID="${escapeXml(String(id))}" Action="READ"><Watches/></Request>`;
 }
 
 export function buildForceValueRequest(id: number, value: string, destination: string, force: boolean): string {
-  return `<Request ID="${id}" Action="WRITE"><Connection Source="${value}" Destination="${destination}" force="${force}" /></Request>`;
+  return `<Request ID="${escapeXml(String(id))}" Action="WRITE"><Connection Source="${escapeXml(value)}" Destination="${escapeXml(destination)}" force="${escapeXml(String(force))}" /></Request>`;
 }
 
 export function buildTriggerEventRequest(id: number, destination: string): string {
-  return `<Request ID="${id}" Action="WRITE"><Connection Source="$e" Destination="${destination}" /></Request>`;
+  return `<Request ID="${escapeXml(String(id))}" Action="WRITE"><Connection Source="$e" Destination="${escapeXml(destination)}" /></Request>`;
 }
 
 export function parseWatchesResponse(xml: string): MonitoringValue[] {
