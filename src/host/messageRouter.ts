@@ -31,6 +31,8 @@ export interface MessageContext {
 
   /** Reload diagram data (re-parse .sys file, refresh registry). */
   loadDiagramData: () => Promise<void>;
+  /** Rebind this panel to another .sys file and load its model/type library. */
+  switchProject: (uri: vscode.Uri) => Promise<void>;
   /** Resolve the "Type Library" folder next to .sys. */
   resolveTypeLibraryPath: () => string | undefined;
   /** Base panel title (file name without extension). */
@@ -42,7 +44,7 @@ export type WebviewMessage =
   | { type: "ready" }
   | { type: "deploy" }
   | { type: "generateFboot" }
-  | { type: "save-sys"; model?: SysModel; nodes?: Array<{ id: string; x: number; y: number }>; normParams?: NormParams; targetPath?: string }
+  | { type: "save-sys"; model?: SysModel; nodes?: Array<{ id: string; x: number; y: number }>; normParams?: NormParams; targetPath?: string; saveMode?: "save" | "save-as" }
   | { type: "settings:load" }
   | { type: "settings:save"; payload?: unknown }
   | { type: "settings:pick-path" }

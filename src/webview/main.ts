@@ -170,7 +170,8 @@ function refreshStaticLabels(): void {
     addBlockBtn: "toolbar.addFb",
     generateFbootBtn: "toolbar.generateFboot",
     deployBtn: "toolbar.deploy",
-    saveAsBtn: "toolbar.saveAs",
+    saveBtnLabel: "toolbar.save",
+    saveAsBtnLabel: "toolbar.saveAs",
     "tab-devices": "panel.devices.title",
     "tab-blockinfo": "panel.blockInfo.title",
     "left-sidepanel-header": "panel.typeLibrary.title",
@@ -181,8 +182,9 @@ function refreshStaticLabels(): void {
   }
   const settingsBtn = document.getElementById("settingsBtn");
   if (settingsBtn) {
-    settingsBtn.textContent = `\u2699 ${tr("toolbar.settings")}`;
+    settingsBtn.textContent = "\u2699";
     settingsBtn.title = tr("toolbar.settingsTooltip");
+    settingsBtn.setAttribute("aria-label", tr("toolbar.settings"));
   }
   toolbar.refreshLabels();
   updateSidepanel();

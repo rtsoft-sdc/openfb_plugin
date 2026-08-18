@@ -39,6 +39,7 @@ const resources = {
     addFb: { en: "+ Add FB", ru: "+ Добавить FB" },
     generateFboot: { en: "Generate FBOOT", ru: "Создать FBOOT" },
     deploy: { en: "Deploy", ru: "Деплой" },
+    save: { en: "Save", ru: "Сохранить" },
     saveAs: { en: "Save As", ru: "Сохранить как" },
     settings: { en: "Settings", ru: "Настройки" },
     settingsTooltip: { en: "Open settings", ru: "Открыть настройки" },

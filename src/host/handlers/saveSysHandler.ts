@@ -30,9 +30,10 @@ export async function handleSaveSys(
     const normParams = m.normParams;
     const requestedTargetPath = m.targetPath?.trim();
     const targetUri = requestedTargetPath ? vscode.Uri.file(requestedTargetPath) : undefined;
+    const saveMode = m.saveMode ?? "save-as";
     let saveUri = targetUri || ctx.uri;
 
-    if (!requestedTargetPath && ctx.uri.fsPath) {
+    if (!requestedTargetPath && saveMode === "save-as") {
       const selected = await vscode.window.showSaveDialog({
         defaultUri: ctx.uri,
         filters: { "IEC 61499 System": ["sys"] },
@@ -99,12 +100,31 @@ export async function handleSaveSys(
 
     fs.writeFileSync(savePath, xml, "utf8");
 
-    // Активный контекст меняем только после успешной записи.
+    const currentPath = path.resolve(ctx.uri.fsPath);
+    const targetPath = path.resolve(savePath);
+    const isNewProjectPath = process.platform === "win32"
+      ? targetPath.toLowerCase() !== currentPath.toLowerCase()
+      : targetPath !== currentPath;
+
+    // Активный контекст меняем только после успешной записи и загрузки.
+    if (isNewProjectPath) {
+      await ctx.switchProject(saveUri);
+    } else {
+      ctx.shared.model = updatedModel;
+    }
+
     const panelTitle = path.parse(savePath).name;
     ctx.uri = saveUri;
     ctx.basePanelTitle = panelTitle;
     ctx.panel.title = panelTitle;
-    ctx.shared.model = updatedModel;
+
+    if (isNewProjectPath) {
+      await ctx.panel.webview.postMessage({
+        type: "load-diagram",
+        payload: ctx.shared.model,
+        fbTypes: Array.from(ctx.shared.fbTypeMap.entries()),
+      });
+    }
 
     ctx.logger.info("SYS file saved to", savePath);
 

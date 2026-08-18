@@ -69,8 +69,38 @@ export async function openSysDiagramPanel(
       monitoringSession.stop().catch((err) => logger.error("Failed to stop monitoring", err));
     }, null, panelDisposables);
 
-    const resolveTypeLibraryPath = createTypeLibraryResolver(sysFileDir, innerLogger);
-    const loadDiagramData = createDiagramLoader(uri, workspaceFolder, shared, resolveTypeLibraryPath, innerLogger);
+    let resolveTypeLibraryPath = createTypeLibraryResolver(sysFileDir, innerLogger);
+    let loadDiagramData = createDiagramLoader(uri, workspaceFolder, shared, resolveTypeLibraryPath, innerLogger);
+
+    const switchProject = async (nextUri: vscode.Uri): Promise<void> => {
+      const nextWorkspaceFolder = vscode.workspace.getWorkspaceFolder(nextUri) ?? workspaceFolder;
+      const nextSysFileDir = path.dirname(nextUri.fsPath);
+      const nextResolver = createTypeLibraryResolver(nextSysFileDir, innerLogger);
+      const nextLoader = createDiagramLoader(
+        nextUri,
+        nextWorkspaceFolder,
+        shared,
+        nextResolver,
+        innerLogger,
+      );
+      const previousShared = {
+        model: shared.model,
+        fbTypeMap: shared.fbTypeMap,
+        searchPaths: shared.searchPaths,
+      };
+
+      try {
+        await nextLoader();
+      } catch (error) {
+        shared.model = previousShared.model;
+        shared.fbTypeMap = previousShared.fbTypeMap;
+        shared.searchPaths = previousShared.searchPaths;
+        throw error;
+      }
+
+      resolveTypeLibraryPath = nextResolver;
+      loadDiagramData = nextLoader;
+    };
 
     await loadDiagramData();
 
@@ -93,8 +123,9 @@ export async function openSysDiagramPanel(
       uri,
       logger: innerLogger,
       shared,
-      loadDiagramData,
-      resolveTypeLibraryPath,
+      loadDiagramData: () => loadDiagramData(),
+      switchProject,
+      resolveTypeLibraryPath: () => resolveTypeLibraryPath(),
       basePanelTitle,
       monitoringSession,
     };

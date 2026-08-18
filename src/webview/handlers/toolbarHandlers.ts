@@ -5,12 +5,6 @@ interface HostApi {
   postMessage(message: unknown): void;
 }
 
-declare global {
-  interface Window {
-    __openfbTargetPath?: string;
-  }
-}
-
 interface ToolbarHandlersDeps {
   logger: WebviewLogger;
   vscode?: HostApi;
@@ -62,8 +56,8 @@ export function setupToolbarHandlers(deps: ToolbarHandlersDeps): ToolbarControll
   bindCallbackButton("createBlockBtn", openNewFBDialog);
   bindCallbackButton("addBlockBtn", openPalettePanel);
 
-  const saveCurrentDiagram = () => {
-    logger.debug("Saving current diagram");
+  const saveCurrentDiagram = (saveMode: "save" | "save-as") => {
+    logger.debug(saveMode === "save" ? "Saving current diagram" : "Saving diagram as a new project");
     try {
       if (vscode) {
         const saveData = getSaveData();
@@ -71,13 +65,12 @@ export function setupToolbarHandlers(deps: ToolbarHandlersDeps): ToolbarControll
           logger.warn("No model available for saving");
           return;
         }
-        const targetPath = window.__openfbTargetPath;
         vscode.postMessage({
           type: "save-sys",
           model: saveData.model,
           nodes: saveData.nodes,
           normParams: saveData.normParams,
-          targetPath,
+          saveMode,
         });
       } else {
         logger.warn("vscode.postMessage not available for save");
@@ -87,25 +80,46 @@ export function setupToolbarHandlers(deps: ToolbarHandlersDeps): ToolbarControll
     }
   };
 
+  const saveBtn = document.getElementById("saveBtn") as HTMLButtonElement | null;
+  const saveMenuBtn = document.getElementById("saveMenuBtn") as HTMLButtonElement | null;
+  const saveMenu = document.getElementById("saveMenu") as HTMLDivElement | null;
   const saveAsBtn = document.getElementById("saveAsBtn") as HTMLButtonElement | null;
-    if (saveAsBtn) {
-      saveAsBtn.addEventListener("click", () => {
-        logger.debug("Save As button clicked");
-        saveCurrentDiagram();
-      });
-    } else {
-      logger.warn("saveAsBtn button not found in DOM");
-    }
 
-    window.addEventListener("keydown", (event: KeyboardEvent) => {
-      const isSaveShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s";
+  const setSaveMenuOpen = (open: boolean): void => {
+    if (!saveMenu || !saveMenuBtn) return;
+    saveMenu.hidden = !open;
+    saveMenuBtn.setAttribute("aria-expanded", String(open));
+  };
+
+  saveBtn?.addEventListener("click", () => saveCurrentDiagram("save"));
+  saveMenuBtn?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setSaveMenuOpen(saveMenu?.hidden ?? true);
+  });
+  saveAsBtn?.addEventListener("click", () => {
+    setSaveMenuOpen(false);
+    saveCurrentDiagram("save-as");
+  });
+  document.addEventListener("click", (event) => {
+    const splitGroup = document.getElementById("saveSplitGroup");
+    if (splitGroup && !splitGroup.contains(event.target as Node)) {
+      setSaveMenuOpen(false);
+    }
+  });
+
+  window.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      setSaveMenuOpen(false);
+      return;
+    }
+    const isSaveShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s";
       if (!isSaveShortcut) {
         return;
       }
 
       event.preventDefault();
       event.stopPropagation();
-      saveCurrentDiagram();
+      saveCurrentDiagram("save");
     });
 
     let monitoringEnabled = false;
@@ -128,5 +142,14 @@ export function setupToolbarHandlers(deps: ToolbarHandlersDeps): ToolbarControll
       });
     }
 
-    return { setMonitoringEnabled, refreshLabels: () => setMonitoringEnabled(monitoringEnabled) };
+    return {
+      setMonitoringEnabled,
+      refreshLabels: () => {
+        setMonitoringEnabled(monitoringEnabled);
+        if (saveMenuBtn) {
+          saveMenuBtn.title = tr("toolbar.saveAs");
+          saveMenuBtn.setAttribute("aria-label", tr("toolbar.saveAs"));
+        }
+      },
+    };
   }

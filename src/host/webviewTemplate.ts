@@ -48,18 +48,26 @@ function buildBodyHtml(scriptUri: vscode.Uri, language: UiLanguage): string {
   const tr = (key: string) => t(language, key);
   return `
   <div id="toolbar">
-    <div class="toolbar-left">
-      <button id="createBlockBtn" style="padding:8px 12px; border:1px solid ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BORDER}; background:${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BG}; color:${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_TEXT}; cursor:pointer; border-radius:4px; font-family:Roboto,sans-serif;">${tr("toolbar.createFb")}</button>
-      <button id="addBlockBtn" style="padding:8px 12px; border:1px solid ${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BORDER}; background:${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_BG}; color:${EXTENSION_COLORS.TOOLBAR_BUTTON_PRIMARY_TEXT}; cursor:pointer; border-radius:4px; font-family:Roboto,sans-serif;">${tr("toolbar.addFb")}</button>
+    <div id="saveSplitGroup" class="toolbar-save-group toolbar-group">
+      <button id="saveBtn">&#128190; <span id="saveBtnLabel">${tr("toolbar.save")}</span></button>
+      <button id="saveMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="${tr("toolbar.saveAs")}" title="${tr("toolbar.saveAs")}">▾</button>
+      <div id="saveMenu" class="toolbar-save-menu" role="menu" hidden>
+        <button id="saveAsBtn" role="menuitem"><span id="saveAsBtnLabel">${tr("toolbar.saveAs")}</span>…</button>
+      </div>
     </div>
-    <div class="toolbar-center">
-      <button id="generateFbootBtn">${tr("toolbar.generateFboot")}</button>
-      <button id="deployBtn">${tr("toolbar.deploy")}</button>
-      <button id="monitoringToggleBtn">${tr("toolbar.monitor")}</button>
+    <div class="toolbar-middle">
+      <div class="toolbar-create-group toolbar-group">
+        <button id="createBlockBtn">${tr("toolbar.createFb")}</button>
+        <button id="addBlockBtn">${tr("toolbar.addFb")}</button>
+      </div>
+      <div class="toolbar-actions-group toolbar-group">
+        <button id="generateFbootBtn">${tr("toolbar.generateFboot")}</button>
+        <button id="deployBtn">${tr("toolbar.deploy")}</button>
+        <button id="monitoringToggleBtn">${tr("toolbar.monitor")}</button>
+      </div>
     </div>
-    <div class="toolbar-right">
-      <button id="saveAsBtn">${tr("toolbar.saveAs")}</button>
-      <button id="settingsBtn" title="${tr("toolbar.settingsTooltip")}">⚙ ${tr("toolbar.settings")}</button>
+    <div class="toolbar-right toolbar-group">
+      <button id="settingsBtn" title="${tr("toolbar.settingsTooltip")}" aria-label="${tr("toolbar.settings")}">⚙</button>
     </div>
   </div>
   
