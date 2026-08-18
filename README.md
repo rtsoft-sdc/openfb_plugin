@@ -43,6 +43,12 @@ OpenFB Plugin adds an interactive IEC 61499 Function Block Diagram (FBD) editor 
 - These strings depend on VS Code Display Language, not on `openfb.uiLanguage`.
 - `openfb.uiLanguage` controls only the OpenFB webview panel language and is applied immediately after saving settings.
 
+## Recent Changes (v0.2.1)
+
+- Added project creation from the VS Code **File → New File** menu.
+- Added separate **Save** and **Save As** actions; after **Save As**, the saved copy becomes the active project.
+- Reorganized the toolbar into compact Save, FB editing, runtime operation, and Settings groups.
+
 ## Recent Changes (v0.2.0)
 
 - **Added Real-time Monitoring:** Full integration with the 4diac FORTE protocol (Watch, Trigger, Force), including compact icon controls in the block properties panel.
